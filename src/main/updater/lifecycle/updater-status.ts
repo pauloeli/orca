@@ -7,6 +7,7 @@ import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failur
 import { isTeamUpdatesDisabled, requiredMinimumVersion } from '../releases/updater-release-policy'
 import { UpdaterState as BaseUpdaterState } from './updater-state'
 import { isMacInstallerReady } from '../mac-install/updater-mac-install'
+import { isLocalBuildVersion } from '../../../shared/updater/local-build-version'
 
 export abstract class UpdaterStatus extends BaseUpdaterState {
   protected isTeamUpdatesDisabled(): boolean {
@@ -16,7 +17,8 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
   protected getEffectiveAutomaticUpdateMode(): AutomaticUpdateMode {
     const team = this.getTeamUpdatePolicy?.()
     const currentVersion = app.getVersion()
-    if (isTeamUpdatesDisabled(team, currentVersion)) {
+    // A local build (a fork) is replaced only by a check its user asks for, never in the background.
+    if (isLocalBuildVersion(currentVersion) || isTeamUpdatesDisabled(team, currentVersion)) {
       return 'off'
     }
     const localMode =
