@@ -51,6 +51,8 @@ import { assertReservedTabUnheld } from '../records/agent-session-tab-table'
 
 export type AgentSessionReserveRequest = {
   forkedFrom?: AgentSessionRecord['forkedFrom']
+  /** Saved on a new record only; a replay or an existing record keeps what it has. */
+  origin?: AgentSessionRecord['origin']
   /** Host-resolved floating directory committed with the first owner reservation. */
   launchDirectory?: string
   sessionId: string

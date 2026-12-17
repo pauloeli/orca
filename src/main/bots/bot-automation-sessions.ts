@@ -1,6 +1,10 @@
 // Where an agent's automation run's prompt goes: a new conversation in the agent's home, a Home Chat, or a chat it names.
 import { randomUUID } from 'node:crypto'
 import type { Bot } from '../../shared/bot-types'
+import {
+  agentSessionOriginOf,
+  type AgentSessionOrigin
+} from '../../shared/agent-session/lifecycle/records/agent-session-origin'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
@@ -58,6 +62,7 @@ export type BotAutomationSessionDependencies = {
     gates?: {
       beforeFirstMessage?: () => void | Promise<void>
       beforeDelivery?: () => boolean
+      origin?: AgentSessionOrigin
     }
   ) => Promise<string>
   homeOf: BotAutomationSessions['homeOf']
@@ -116,13 +121,17 @@ export function botAutomationSessions(
       { text, title, sessionId: named, run, actsFor, beforeFirstMessage, beforeDelivery }
     ) => {
       const clientMessageId = run?.messageId ?? randomUUID()
+      const automationId = run?.automationRun?.automation.id
+      const origin = automationId ? agentSessionOriginOf('automation', { ref: automationId }) : null
       const sessionId = await deps.startSession(
         bot,
         title,
         { text, clientMessageId, ...(run ? { run } : {}) },
         actsFor,
         named,
-        ...(beforeFirstMessage || beforeDelivery ? [{ beforeFirstMessage, beforeDelivery }] : [])
+        ...(beforeFirstMessage || beforeDelivery || origin
+          ? [{ beforeFirstMessage, beforeDelivery, ...(origin ? { origin } : {}) }]
+          : [])
       )
       return {
         sessionId,

@@ -83,7 +83,11 @@ export function runtimeBotConversations(runtime: OrcaRuntimeService): Conversati
     ensureChat: (botId) => chats.ensure(botId, 'owner'),
     // Stamped as it is made, so whose its work is never waits on its first message being read.
     startSession: (bot, actsFor) =>
-      startBotSession(runtime, bot, { background: true, actsFor: { actsFor } }),
+      startBotSession(runtime, bot, {
+        background: true,
+        actsFor: { actsFor },
+        origin: { kind: 'external-thread' }
+      }),
     sessionProvider: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.provider,
     botWork: runtime.botWork,

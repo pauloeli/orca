@@ -3,6 +3,7 @@ import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // last ask and send it `--chat <id>`.
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
+import { botChatOriginForTeammate, botChatOriginOf } from '../../../../shared/bots/bot-chat-origin'
 import { botHomeRoots, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
@@ -64,12 +65,18 @@ const BOT_CHATS_METHOD = defineMethod({
     const { bot, caller } = namedOrCallerBot(params, context)
     // With the agent named, the claim only marks which row is the asking chat, so a paired client's
     // counts; a teammate's client asks from none (they reach every chat, rule 1).
-    const asking = botShareScopeOf(context)
+    const teammate = botShareScopeOf(context) !== null
+    const asking = teammate
       ? undefined
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
+    const chats = await readBotChats(runtime, bot, asking ?? null, params.all ?? false)
     return {
       bot: bot.name,
-      chats: await readBotChats(runtime, bot, asking ?? null, params.all ?? false)
+      chats: teammate
+        ? chats.map((chat) =>
+            chat.origin ? { ...chat, origin: botChatOriginForTeammate(chat.origin) } : chat
+          )
+        : chats
     }
   }
 })
@@ -257,7 +264,8 @@ export function botChatRecordRow(
     lastAsked: turn?.prompt ?? null,
     lastSaid: turn?.reply ?? null,
     home: homeOf !== undefined,
-    ...(homeOf ? { homeOf } : {})
+    ...(homeOf ? { homeOf } : {}),
+    origin: botChatOriginOf(record, rootOf)
   }
 }
 

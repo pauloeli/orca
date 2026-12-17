@@ -1,4 +1,4 @@
-import { stampWorkerChatActsFor } from '../../../../../bots/team-share/bot-share-chats'
+import { stampWorkerChat } from './structured-worker-chat-stamp'
 import {
   closeStructuredAgentSessionChild,
   type StructuredAgentSessionCloseOptions
@@ -118,20 +118,6 @@ async function seedListedAntigravityFamily(
   }
 }
 
-/** Whom a new worker chat acts for, stamped before it is founded, once its host can tell it is new. */
-async function stampWorkerChat(
-  runtime: OrcaRuntimeService,
-  worktreeId: string,
-  sessionId: string,
-  dispatchId: string
-): Promise<void> {
-  const dispatch = runtime.getOrchestrationDb().getDispatchContextById(dispatchId)
-  if (dispatch) {
-    await runtime.ensureStructuredAgentSessionHost()
-    stampWorkerChatActsFor(runtime, worktreeId, sessionId, dispatch.starter_person ?? 'owner')
-  }
-}
-
 export async function createStructuredWorkerSession(args: {
   runtime: OrcaRuntimeService
   worktreeId: string
@@ -162,7 +148,7 @@ export async function createStructuredWorkerSession(args: {
   })
   let created: Awaited<ReturnType<typeof createStructuredAgentSessionForWorktree>> | undefined
   try {
-    await stampWorkerChat(args.runtime, args.worktreeId, sessionId, args.dispatchId)
+    const origin = await stampWorkerChat(args.runtime, args.worktreeId, sessionId, args.dispatchId)
     created = await createStructuredAgentSessionForWorktree({
       runtime: args.runtime,
       ensureHost: async () => {
@@ -186,7 +172,8 @@ export async function createStructuredWorkerSession(args: {
       ...(args.options?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
       // Dispatching a worker is background work; it must not pull the surface away from the user.
       atRest: true,
-      activate: false
+      activate: false,
+      origin
     })
     if (!created.ok) {
       throw new OrchestrationError(

@@ -4,6 +4,7 @@ import {
   AGENT_SESSION_RECORD_SCHEMA_VERSION,
   type AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionOriginFields } from '../../../../shared/agent-session/lifecycle/records/agent-session-origin'
 import { normalizeAgentSessionConversationName } from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 
 export type AgentSessionRecordIdentity = Pick<
@@ -16,6 +17,7 @@ export type AgentSessionRecordIdentity = Pick<
   | 'launchArgs'
   | 'launchDirectory'
   | 'forkedFrom'
+  | 'origin'
   | 'conversationName'
   | 'conversationNameSource'
 >
@@ -35,6 +37,7 @@ export function agentSessionRecordIdentityFields(
     provider: identity.provider,
     accountHome: identity.accountHome,
     ...(identity.forkedFrom ? { forkedFrom: identity.forkedFrom } : {}),
+    ...(identity.origin ? { origin: agentSessionOriginFields(identity.origin) } : {}),
     ...(Object.keys(options).length > 0 ? { options } : {}),
     ...(permissionMode ? { permissionMode } : {}),
     ...(identity.launchArgs ? { launchArgs: [...identity.launchArgs] } : {}),

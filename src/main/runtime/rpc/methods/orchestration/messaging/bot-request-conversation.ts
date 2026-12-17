@@ -12,6 +12,11 @@ import {
   startBotSession
 } from '../../../../../bots/bot-chat-session'
 import { showBotSessionTab } from '../../../../../bots/bot-session-tab-show'
+import {
+  agentSessionOriginOf,
+  type AgentSessionOrigin
+} from '../../../../../../shared/agent-session/lifecycle/records/agent-session-origin'
+import type { SendBotRequestArgs } from './bot-request-send-args'
 import { botRequestChatTitle, type BotRequestRecord } from '../../../../../bots/bot-request-view'
 import { teammateTabListKey } from '../../../../../bots/team-share/teammate-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -25,10 +30,12 @@ async function requestConversation(
   record: BotRequestRecord,
   from: string,
   subject: string,
-  teammate: { accountId: string } | undefined
+  teammate: { accountId: string } | undefined,
+  origin: AgentSessionOrigin
 ): Promise<string> {
   const sessionId = await startBotSession(runtime, bot, {
     background: true,
+    origin,
     actsFor: {
       actsFor: record.askers,
       ...(record.triggeredBy ? { triggeredBy: record.triggeredBy } : {}),
@@ -52,17 +59,32 @@ export async function admitInNewChat(
   runtime: OrcaRuntimeService,
   bot: Bot,
   record: BotRequestRecord,
-  from: string,
-  subject: string,
-  teammate: { accountId: string } | undefined,
+  sender: Pick<SendBotRequestArgs, 'from' | 'params' | 'teammate' | 'acting'>,
+  messageId: string,
   reservation: {
     admit: (address: string) => { sent: boolean; receipt: unknown }
     release: () => void
   }
 ): Promise<unknown> {
+  // The host-verified asking chat (or a worker's Dispatch), saved with the new chat as it is founded.
+  const origin = agentSessionOriginOf('bot-request', {
+    sessionId: sender.acting.sessionId,
+    dispatchId: sender.acting.dispatchId,
+    botId: record.fromBotId,
+    messageId
+  })
+  const { from, params, teammate } = sender
   let sessionId: string
   try {
-    sessionId = await requestConversation(runtime, bot, record, from, subject, teammate)
+    sessionId = await requestConversation(
+      runtime,
+      bot,
+      record,
+      from,
+      params.subject,
+      teammate,
+      origin
+    )
   } catch (error) {
     reservation.release()
     throw error

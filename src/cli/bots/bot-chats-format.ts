@@ -1,6 +1,10 @@
 // `orca bot chats` as text: each chat's id first (all `--chat` takes), then its title, when it was
 // last active, and its last exchange, as `orca worktree ps` shows an agent's.
-import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '../../shared/bots/bot-chat-row'
+import {
+  BOT_CHAT_ID_PREFIX,
+  type BotChatOrigin,
+  type BotChatRow
+} from '../../shared/bots/bot-chat-row'
 import { botAddressArgument } from '../../shared/bot-roster'
 import { ago, oneLine } from '../workspaces/worktree-ps-format'
 
@@ -29,8 +33,23 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
       ...(ownerHome && !chat.closed ? [`<- where --to ${address} lands`] : [])
     ].join('  '),
     ...(asked ? [`  last asked: ${asked}`] : []),
-    ...(said ? [`  last said:  ${said}`] : [])
+    ...(said ? [`  last said:  ${said}`] : []),
+    ...(chat.origin ? [`  origin:     ${formatOrigin(chat.origin)}`] : [])
   ].join('\n')
+}
+
+/** One line: the kind, then the creating chat, bot, Dispatch and automation it names. */
+export function formatOrigin(origin: BotChatOrigin): string {
+  if (origin.evidence === 'none') {
+    return 'not recorded'
+  }
+  return [
+    origin.kind,
+    ...(origin.creator?.chatId ? [`from ${BOT_CHAT_ID_PREFIX}${origin.creator.chatId}`] : []),
+    ...(origin.creator?.botId ? [`bot ${origin.creator.botId}`] : []),
+    ...(origin.dispatchId ? [`dispatch ${origin.dispatchId}`] : []),
+    ...(origin.ref ? [`ref ${origin.ref}`] : [])
+  ].join('  ')
 }
 
 export function formatBotChats(result: BotChatsResult, now = Date.now()): string {

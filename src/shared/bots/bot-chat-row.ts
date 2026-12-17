@@ -1,4 +1,6 @@
 import type { BotHomeOf } from './bot-home-of'
+import type { BotChatOrigin } from './bot-chat-origin'
+export type { BotChatOrigin }
 
 /** How a chat is printed and named in `--chat`; `--chat` takes it with or without the prefix. */
 export const BOT_CHAT_ID_PREFIX = 'chat:'
@@ -20,6 +22,8 @@ export type BotChatRow = {
   closed: boolean
   /** Why a closed chat takes no mail; absent while it takes mail, and from an older host. */
   reason?: BotChatUnreachable
+  /** What made the chat; absent from hosts that record no origin. */
+  origin?: BotChatOrigin
 }
 
 /** Why one of a bot's chats takes no mail, from the delivery check's own refusal. */

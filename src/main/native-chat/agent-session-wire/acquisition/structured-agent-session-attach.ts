@@ -209,6 +209,7 @@ export function reserveRequestFor(input: {
   now: number
   models?: Parameters<AgentSessionRecordStore['reserveOwner']>[0]['models']
   userConversationName?: string
+  origin?: Parameters<AgentSessionRecordStore['reserveOwner']>[0]['origin']
 }): Parameters<AgentSessionRecordStore['reserveOwner']>[0] {
   const { params, authority } = input
   return {
@@ -233,6 +234,7 @@ export function reserveRequestFor(input: {
     ...(input.userConversationName === undefined
       ? { conversationName: params.adopt?.conversationName ?? params.fork?.conversationName }
       : { conversationName: input.userConversationName, conversationNameSource: 'user' }),
+    ...(input.origin ? { origin: input.origin } : {}),
     expectedFence: params.envelope.expectedRuntimeFence,
     spawnToken: authority.spawnToken,
     claimKeyId: authority.claimKeyId,

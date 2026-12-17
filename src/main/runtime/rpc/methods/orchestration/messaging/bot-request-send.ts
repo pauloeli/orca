@@ -295,7 +295,7 @@ async function admitBotRequestMail(
     if (reservation.kind !== 'reserved') {
       return Promise.resolve(blockedReceipt(reservation).receipt)
     }
-    return admitInNewChat(runtime, target, record, args.from, params.subject, teammate, {
+    return admitInNewChat(runtime, target, record, args, messageId, {
       admit: (address) => admit(address, true),
       release: () => db.releaseBotRequest(messageId)
     })

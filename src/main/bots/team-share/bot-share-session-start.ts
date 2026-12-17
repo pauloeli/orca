@@ -50,7 +50,8 @@ async function startNewBotShareSession(
   if (scope.viewsOwnerList) {
     // Their chat beside the owner's: theirs, listed with his; no one's empty chat is reused.
     return await startBotSession(runtime, bot, {
-      actsFor: { actsFor: [botShareAsker(bot, scope)], listHolder: 'owner' }
+      actsFor: { actsFor: [botShareAsker(bot, scope)], listHolder: 'owner' },
+      origin: { kind: 'teammate' }
     })
   }
   const viewer = scope.viewedBy
@@ -61,7 +62,8 @@ async function startNewBotShareSession(
         actsFor:
           viewer === 'owner' ? [...OWNER_ACTS_FOR] : [botShareAsker(bot, { ...scope, ...viewer })],
         listHolder: teammateTabListKey(scope)
-      }
+      },
+      origin: { kind: viewer === 'owner' ? 'owner' : 'teammate' }
     })
   }
   const empty = await openEmptyBotChat(
@@ -74,6 +76,9 @@ async function startNewBotShareSession(
   })
   return (
     empty ??
-    (await startBotSession(runtime, bot, { actsFor: { actsFor: [botShareAsker(bot, scope)] } }))
+    (await startBotSession(runtime, bot, {
+      actsFor: { actsFor: [botShareAsker(bot, scope)] },
+      origin: { kind: 'teammate' }
+    }))
   )
 }

@@ -109,6 +109,7 @@ export async function foundConversation(
     params,
     models: prior ? undefined : options.catalogModels,
     userConversationName: options.userConversationName,
+    ...(options.origin ? { origin: options.origin } : {}),
     callerKey,
     fingerprint: params.envelope.payloadFingerprint,
     now: context.now(),

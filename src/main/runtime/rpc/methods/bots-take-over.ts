@@ -57,7 +57,8 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
       }
     } else {
       sessionId = await startBotSession(runtime, bot, {
-        actsFor: { actsFor: [...OWNER_ACTS_FOR] }
+        actsFor: { actsFor: [...OWNER_ACTS_FOR] },
+        origin: { kind: 'owner' }
       })
       try {
         // Named for the hand-over, not from Orca's turn, which is the bot's context.

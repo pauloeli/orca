@@ -73,6 +73,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   firstMessage?: StructuredAgentSessionFirstMessage
   atRest?: boolean
   userConversationName?: string
+  origin?: StructuredAgentSessionCreateOptions['origin']
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
 }): Promise<PreparedStructuredAgentSessionCreate> {
@@ -158,6 +159,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
           atRest: {
             firstMessage: args.firstMessage,
             userConversationName: args.userConversationName,
+            ...(args.origin ? { origin: args.origin } : {}),
             beforeFirstMessage: args.beforeFirstMessage,
             beforeDelivery: args.beforeDelivery
           }
@@ -294,6 +296,8 @@ export async function createStructuredAgentSessionForWorktree(args: {
   firstMessage?: StructuredAgentSessionFirstMessage
   signal?: AbortSignal
   userConversationName?: string
+  /** Kept out of the create's fingerprint: a replay of the same create is never a conflict. */
+  origin?: StructuredAgentSessionCreateOptions['origin']
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
