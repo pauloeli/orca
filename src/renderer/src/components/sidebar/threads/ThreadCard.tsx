@@ -15,7 +15,9 @@ import {
   activityThreadStatusId,
   threadAgentStateLabel
 } from '../../activity/threads/activity-thread-presentation'
-import type { SidebarThread as AgentPaneThread } from './thread-history'
+import type { SidebarThread as AgentPaneThread } from './thread-record'
+import { useBotHostLabel } from '../../bots/use-bot-host-label'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 
 export function ThreadDoneButton({
   done,
@@ -75,12 +77,18 @@ export const ThreadCard = memo(function ThreadCard({
     : thread.worktree.displayName?.trim() || thread.worktree.branch?.trim()
   const taskTitle =
     thread.paneTitle.trim() || workspace || project || t('threads.untitled', 'New thread')
-  const location = [project, workspace !== project && workspace].filter(Boolean).join(' · ')
+  const { additional } = thread
+  const agent = formatAgentTypeLabel(thread.agentType)
+  const host = useBotHostLabel(additional?.host ?? LOCAL_EXECUTION_HOST_ID)
+  const source = additional ? [additional.owner ?? agent, host] : []
+  const place = additional?.ownsWorkspace ? null : workspace
+  const location = [...source, project, place !== project && place].filter(Boolean).join(' · ')
   const badgeRepo = display.projectBadge && thread.repo
   const showProject = display.projectName || (display.workspaceName && !workspace)
   const subtitle = [
+    ...source,
     showProject && project,
-    display.workspaceName && !home && (!showProject || workspace !== project) && workspace
+    display.workspaceName && !home && (!showProject || place !== project) && place
   ]
     .filter(Boolean)
     .join(' · ')
@@ -93,7 +101,11 @@ export const ThreadCard = memo(function ThreadCard({
         ? t('threads.open', 'Open')
         : threadAgentStateLabel(thread, t)
   const state = activityThreadStatusId(thread)
-  const agent = formatAgentTypeLabel(thread.agentType)
+  const kind =
+    additional &&
+    (additional.origin === 'bot'
+      ? t('threads.botConversation', 'Bot conversation')
+      : t('threads.delegatedConversation', 'Delegated agent conversation'))
   const showState = !pending && state !== 'idle'
   return (
     <div
@@ -110,7 +122,7 @@ export const ThreadCard = memo(function ThreadCard({
             data-thread-target=""
             aria-current={selected || undefined}
             data-current={selected || undefined}
-            aria-label={[taskTitle, agent, location, status].filter(Boolean).join(', ')}
+            aria-label={[taskTitle, kind, agent, location, status].filter(Boolean).join(', ')}
             onClick={() => open(thread)}
             className="absolute inset-0 cursor-pointer rounded-md focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
           />
@@ -132,6 +144,7 @@ export const ThreadCard = memo(function ThreadCard({
                   <span>{location}</span>
                 </div>
               )}
+              {kind && <div className="text-muted-foreground">{kind}</div>}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
               <span className="inline-flex items-center gap-1.5">

@@ -36073,7 +36073,13 @@
     "projectName": "プロジェクト名",
     "agentIcon": "Agent アイコン",
     "timestamp": "最終アクティビティの時刻",
-    "status": "ステータス表示"
+    "status": "ステータス表示",
+    "botConversations": "ボットの会話を表示",
+    "delegatedConversations": "委任された Agent の会話を表示",
+    "botConversation": "ボットの会話",
+    "delegatedConversation": "委任された Agent の会話",
+    "group": "グループ",
+    "conversationUnavailable": "この会話は利用できなくなりました。"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL ディストリビューション '{{distro}}' は実行されていません。",

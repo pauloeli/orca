@@ -1,5 +1,7 @@
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { SidebarThread } from './thread-record'
+import { classifyThread } from './thread-origin'
+import type { ClassifiedThread } from './additional-threads'
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -10,7 +12,10 @@ import { paneTitleForEntry } from '../../activity/threads/activity-thread-presen
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 import { terminalTabFromAgentSessionTab } from '../../activity/events/activity-event-builder-context'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  getWorktreeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import {
   applyTabDropAsToday,
@@ -40,6 +45,12 @@ export function sidebarThreads(
   )
   const represented = new Set(threads.map((thread) => thread.tab.id))
   const keys = new Set(threads.map((thread) => thread.paneKey))
+  const orchestration = storeData.runtimeAgentOrchestrationByPaneKey
+  const workerTabs = new Set(
+    Object.keys(orchestration).map((key) => parseAgentStatusPaneIdentity(key)?.tabId)
+  )
+  const classify = (thread: SidebarThread) =>
+    classifyThread(thread, orchestration, workerTabs, isBotWorkspace)
   function add(
     tab: TerminalTab,
     paneKey: string,
@@ -47,9 +58,6 @@ export function sidebarThreads(
     host?: ExecutionHostId,
     paneEntry?: AgentPaneThread['paneEntry']
   ) {
-    if (keys.has(paneKey)) {
-      return
-    }
     const worktree = storeData.getKnownWorktreeById(tab.worktreeId, host)
     if (!worktree || worktree.isArchived) {
       return
@@ -58,9 +66,8 @@ export function sidebarThreads(
     const repo = owner
       ? findIndexedRepoOwnerForHost(storeData.repos, worktree.repoId, owner)
       : (storeData.repoMap.get(worktree.repoId) ?? null)
-    keys.add(paneKey)
     const title = tab.customTitle || (storeData.generatedTitlesEnabled && tab.generatedTitle)
-    threads.push({
+    const thread: SidebarThread = {
       tab,
       paneKey,
       worktree,
@@ -78,7 +85,22 @@ export function sidebarThreads(
       events: [],
       responsePreview: '',
       unread: false
-    })
+    }
+    if (keys.has(paneKey)) {
+      // Twin hosts can hold the same session; only rows outside history can list both.
+      const host = getWorktreeExecutionHostId(worktree, repo ?? undefined)
+      const listed = threads.some(
+        (other) =>
+          other.paneKey === paneKey &&
+          other.worktree.id === worktree.id &&
+          getWorktreeExecutionHostId(other.worktree, other.repo ?? undefined) === host
+      )
+      if (listed || classify(thread) === 'common') {
+        return
+      }
+    }
+    keys.add(paneKey)
+    threads.push(thread)
   }
   // Clearing Activity removes its events, but the pane still owns the same conversation.
   function clearedEntry(paneKey: string, workspace: string) {
@@ -91,15 +113,8 @@ export function sidebarThreads(
       ? entry
       : undefined
   }
-  const orchestration = storeData.runtimeAgentOrchestrationByPaneKey
-  const workerTabs = new Set(
-    Object.keys(orchestration).map((key) => parseAgentStatusPaneIdentity(key)?.tabId)
-  )
   for (const chat of storeData.structuredTabs) {
     const paneKey = structuredTabPaneKey(chat)
-    if (keys.has(paneKey)) {
-      continue
-    }
     const tab = terminalTabFromAgentSessionTab(chat, names)
     const entry = clearedEntry(paneKey, tab.worktreeId)
     add(
@@ -135,27 +150,27 @@ export function sidebarThreads(
           )
         }
       }
-      if (!tab.launchAgent || represented.has(tab.id) || workerTabs.has(tab.id)) {
+      if (represented.has(tab.id) || !(tab.launchAgent || workerTabs.has(tab.id))) {
         continue
       }
-      add(tab, `launch-${tab.id}`, tab.launchAgent, hosts.get(tab.id))
+      add(tab, `launch-${tab.id}`, tab.launchAgent ?? 'unknown', hosts.get(tab.id))
     }
   }
-  // Filter after merging so a hidden agent cannot reappear as its tab's startup row.
-  return threads
-    .filter(
-      (thread) =>
-        !thread.worktree.isArchived &&
-        !thread.worktree.botOwner &&
-        !thread.worktree.orchestrationProvenance &&
-        !isBotWorkspace(thread.worktree) &&
-        !orchestration[thread.paneKey] &&
-        !thread.paneEntry?.orchestration &&
-        !thread.currentAgentEntry?.orchestration &&
-        !thread.latestEvent?.entry.orchestration &&
-        !thread.events.some((event) => event.entry.orchestration)
-    )
-    .sort((a, b) => b.latestTimestamp - a.latestTimestamp)
+  // Classify after merging so a hidden agent cannot reappear as its tab's startup row.
+  const common: SidebarThread[] = []
+  const managed: ClassifiedThread[] = []
+  for (const thread of threads) {
+    if (thread.worktree.isArchived) {
+      continue
+    }
+    const origin = classify(thread)
+    if (origin === 'common') {
+      common.push(thread)
+    } else {
+      managed.push({ thread, origin })
+    }
+  }
+  return { common: common.sort((a, b) => b.latestTimestamp - a.latestTimestamp), managed }
 }
 
 export function placeUntitledChat(

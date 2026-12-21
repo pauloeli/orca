@@ -36073,7 +36073,13 @@
     "projectName": "專案名稱",
     "agentIcon": "代理程式圖示",
     "timestamp": "上次活動時間",
-    "status": "狀態指示器"
+    "status": "狀態指示器",
+    "botConversations": "顯示機器人對話",
+    "delegatedConversations": "顯示委派代理程式的對話",
+    "botConversation": "機器人對話",
+    "delegatedConversation": "委派代理程式的對話",
+    "group": "群組",
+    "conversationUnavailable": "此對話已無法使用。"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 發行版「{{distro}}」未在執行。",

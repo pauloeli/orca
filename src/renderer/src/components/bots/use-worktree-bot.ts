@@ -16,7 +16,7 @@ export { selectFolderAncestorsByIdentity }
 /** Matches a workspace's `botOwner` against listed bots using the sidebar's `createBotOwnerMatcher`. */
 export function useBotOwnerMatcher(
   enabled: boolean
-): ((row: Pick<Worktree, 'botOwner' | 'hostId'>) => unknown) | undefined {
+): ReturnType<typeof createBotOwnerMatcher> | undefined {
   const bots = useBots(enabled)
   const installationKey = useAppStoreWithHostStatusesWhen(
     bots.length > 0,

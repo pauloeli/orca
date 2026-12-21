@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { describe } from './thread-record'
+import { isDelegatedSession } from './thread-origin'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getWorktreeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -13,13 +14,8 @@ export function useActiveThreadRecords(
 ) {
   const workers = useMemo(
     () =>
-      allThreads.filter(
-        (thread) =>
-          store.runtimeAgentOrchestrationByPaneKey[thread.paneKey] ||
-          thread.paneEntry?.orchestration ||
-          thread.currentAgentEntry?.orchestration ||
-          thread.latestEvent?.entry.orchestration ||
-          thread.events.some((event) => event.entry.orchestration)
+      allThreads.filter((thread) =>
+        isDelegatedSession(thread, store.runtimeAgentOrchestrationByPaneKey)
       ),
     [allThreads, store.runtimeAgentOrchestrationByPaneKey]
   )

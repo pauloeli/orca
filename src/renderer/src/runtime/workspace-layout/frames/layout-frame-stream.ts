@@ -12,6 +12,7 @@ import {
   noteLayoutFrameEpoch,
   noteLayoutFramePosition
 } from './layout-frame-position'
+import { notifyLayoutFrameWorkspaces } from './layout-frame-workspaces'
 import { subscribeRuntimeLayout, type RuntimeLayoutStreamStatus } from './runtime-layout-client'
 import { framesDrawWorkspace } from './workspace-layout-frame-drawn-workspaces'
 
@@ -35,7 +36,8 @@ export type LayoutFrameSource = {
 
 export const LOCAL_LAYOUT_FRAMES: LayoutFrameSource = {
   target: { kind: 'local' },
-  draws: framesDrawWorkspace
+  draws: framesDrawWorkspace,
+  onFlushed: notifyLayoutFrameWorkspaces
 }
 
 /** `onOpen(false)` once no frame will come, `onOpen(true)` when a lost stream reopens. */

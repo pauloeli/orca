@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
-import type { SidebarThread } from './thread-record'
+import { threadRowKey, type SidebarThread } from './thread-record'
 
 const empty: readonly SidebarThread[] = []
 
@@ -26,8 +26,8 @@ function rank(closed: readonly SidebarThread[], timestamp: number) {
 export function useThreadOrder(openRows: readonly SidebarThread[], savedRows = empty) {
   const live = useMemo(() => openRows.toSorted(newest), [openRows])
   const closed = useMemo(() => savedRows.toSorted(newest), [savedRows])
-  const current = useMemo(() => new Map(live.map((row) => [row.paneKey, row])), [live])
-  const keys = useShallow((rows: typeof live) => rows.map((row) => row.paneKey))(live)
+  const current = useMemo(() => new Map(live.map((row) => [threadRowKey(row), row])), [live])
+  const keys = useShallow((rows: typeof live) => rows.map(threadRowKey))(live)
   const ranks = useShallow((rows: typeof live) =>
     rows.map((row) => rank(closed, row.latestTimestamp))
   )(live)

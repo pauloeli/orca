@@ -36068,7 +36068,13 @@
     "projectName": "프로젝트 이름",
     "agentIcon": "에이전트 아이콘",
     "timestamp": "마지막 활동 시간",
-    "status": "상태 표시기"
+    "status": "상태 표시기",
+    "botConversations": "봇 대화 표시",
+    "delegatedConversations": "위임된 에이전트 대화 표시",
+    "botConversation": "봇 대화",
+    "delegatedConversation": "위임된 에이전트 대화",
+    "group": "그룹",
+    "conversationUnavailable": "이 대화를 더 이상 사용할 수 없습니다."
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 배포판 '{{distro}}'이(가) 실행 중이 아닙니다.",

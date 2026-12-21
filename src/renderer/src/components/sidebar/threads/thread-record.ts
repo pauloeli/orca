@@ -38,7 +38,24 @@ export type SavedThread = {
   provider: string | null
   pane: string
 }
-export type SidebarThread = AgentPaneThread & { saved?: SavedThread; untitledChat?: boolean }
+/** A bot's or worker's conversation: listed while open or running, never saved to this history. */
+export type AdditionalThread = {
+  /** Host, workspace and session; pane keys alone repeat across hosts. */
+  key: string
+  origin: 'bot' | 'delegated'
+  host: ExecutionHostId
+  owner?: string
+  /** It lives in the owner's own folder, so the folder's name adds nothing. */
+  ownsWorkspace: boolean
+  roomId?: string
+  paneKeys: string[]
+}
+export type SidebarThread = AgentPaneThread & {
+  saved?: SavedThread
+  untitledChat?: boolean
+  additional?: AdditionalThread
+}
+export const threadRowKey = (thread: SidebarThread) => thread.additional?.key ?? thread.paneKey
 
 const STORE = 'threads'
 let connect: (() => Promise<IDBDatabase>) | undefined

@@ -36760,7 +36760,13 @@
     "projectName": "Nome do projeto",
     "agentIcon": "Ícone do agente",
     "timestamp": "Horário da última atividade",
-    "status": "Indicador de status"
+    "status": "Indicador de status",
+    "botConversations": "Mostrar conversas de bots",
+    "delegatedConversations": "Mostrar conversas de agentes delegados",
+    "botConversation": "Conversa de bot",
+    "delegatedConversation": "Conversa de agente delegado",
+    "group": "Grupo",
+    "conversationUnavailable": "Esta conversa não está mais disponível."
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "A distribuição WSL '{{distro}}' não está em execução.",

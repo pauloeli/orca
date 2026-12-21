@@ -36125,7 +36125,13 @@
     "projectName": "Project name",
     "agentIcon": "Agent icon",
     "timestamp": "Last activity time",
-    "status": "Status indicator"
+    "status": "Status indicator",
+    "botConversations": "Show bot conversations",
+    "delegatedConversations": "Show delegated agent conversations",
+    "botConversation": "Bot conversation",
+    "delegatedConversation": "Delegated agent conversation",
+    "group": "Group",
+    "conversationUnavailable": "This conversation is no longer available."
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL distro '{{distro}}' is not running.",

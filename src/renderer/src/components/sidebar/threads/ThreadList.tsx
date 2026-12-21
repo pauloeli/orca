@@ -3,12 +3,12 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'rea
 import { useComposedRefs } from 'radix-ui/internal'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { DoneHeader } from './ThreadCard'
-import type { SidebarThread } from './thread-history'
+import { threadRowKey, type SidebarThread } from './thread-record'
 import { cn } from '@/lib/class-names'
 
 const DONE_HEADER_HEIGHT_PX = 36 // h-7 plus pt-2
 const threadKey = (thread: SidebarThread | string) =>
-  typeof thread === 'string' ? thread : thread.paneKey
+  typeof thread === 'string' ? thread : threadRowKey(thread)
 
 export function ThreadList({
   threads,

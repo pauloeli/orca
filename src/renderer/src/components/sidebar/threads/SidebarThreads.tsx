@@ -3,19 +3,10 @@ import { THREAD_HOME_GROUP_PREFIX } from '../../../../../shared/folder-workspace
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
-import { useBots } from '@/lib/bot-catalog'
-import { useBotGroups } from '@/lib/bot-group-list'
-import { findBotByWorkspace } from '../../bots/bot-workspace'
-import { selectFolderAncestorsByIdentity } from '../../bots/use-worktree-bot'
-import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import { isBotHome } from '../../../../../shared/bots/bot-homes'
-import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react'
 import { toast } from 'sonner'
 import { ThreadDoneButton, ThreadCard } from './ThreadCard'
-import { ThreadDisplayMenu } from './ThreadDisplayMenu'
+import { ThreadDisplayMenu, useThreadDisplay } from './ThreadDisplayMenu'
 import { NewThreadButton, ThreadDestinationPicker } from './ThreadDestinationPicker'
 import type { ThreadDestination } from './start-thread'
 import { useTranslate } from '@/i18n/use-translate'
@@ -30,12 +21,7 @@ import { useDeleteThread } from './use-delete-thread'
 import { ThreadMenu } from './ThreadMenu'
 import { ThreadList } from './ThreadList'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
-import {
-  useAppStoreEntry,
-  useAppStoreFields,
-  useAppStoreFieldsWhen,
-  useAppStoreKey
-} from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { SidebarSectionSplit } from '../SidebarBotsSplit'
 import { SidebarSectionHeader } from '../SidebarSectionHeader'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -44,14 +30,18 @@ import {
   makePaneKey
 } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { useAllAgentPaneThreads } from '../../activity/threads/use-agent-pane-threads'
-import { useThreadHistory, type SidebarThread as AgentPaneThread } from './thread-history'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import { useThreadHistory } from './thread-history'
+import { threadRowKey, type SidebarThread as AgentPaneThread } from './thread-record'
+import { additionalThreads, isFrontThread } from './additional-threads'
+import { useRoomTabs } from './use-room-tabs'
+import { useThreadBots } from './use-thread-bots'
 import { useActivityThreadActionBindings } from '../../activity/thread-list/use-activity-thread-action-bindings'
 import { createThreadOwnerChangeCheck, startThread } from './start-thread'
 
 import { placeUntitledChat, sidebarThreads } from './sidebar-threads'
 
 const loadReopener = () => import('./reopen-thread')
+const loadAdditionalOpener = () => import('./open-additional-thread')
 
 // An owner move can outlive the sidebar while Settings is open.
 const moves = new Map<string, { forget: () => void }>()
@@ -93,42 +83,9 @@ export default function SidebarThreads({
     terminalId,
     (layout) => layout?.activeLeafId
   )
-  const bots = useBots()
-  const groups = useBotGroups()
-  const statuses = useRuntimeStatusByEnvironmentId()
-  const ancestors = useAppStoreFields(
-    [
-      'worktreesByRepo',
-      'worktreeLineageById',
-      'crossStoreLineageByStoreKey',
-      'ownLineageInstallationId',
-      'removedRuntimeEnvironmentIds',
-      'workspaceLineageByChildKey',
-      'folderWorkspaces'
-    ],
-    (state) => selectFolderAncestorsByIdentity(state, statuses)
-  )
-  const botsByHomeFolder = useMemo(() => Map.groupBy(bots, (bot) => bot.folderWorkspaceId), [bots])
-  const groupHomes = useMemo(
-    () => new Set<string>(groups.map((group) => folderWorkspaceKey(group.folderWorkspaceId))),
-    [groups]
-  )
-  const isBotWorkspace = useCallback(
-    (workspace: Worktree) =>
-      Boolean(
-        findBotByWorkspace(bots, workspace.id, workspace.hostId) ||
-        groupHomes.has(physicalWorkspaceOf(workspace.id)) ||
-        (bots.length > 0 &&
-          ancestors
-            .get(getWorktreeHostIdentity(workspace))
-            ?.some((folder) =>
-              botsByHomeFolder.get(folder.id)?.some((bot) => isBotHome(folder, bot))
-            ))
-      ),
-    [bots, botsByHomeFolder, groupHomes, ancestors]
-  )
+  const { groups, isBotWorkspace, ownerOf } = useThreadBots()
   const names = useStructuredChatTabNames()
-  const live = useMemo(
+  const { common, managed } = useMemo(
     () =>
       sidebarThreads(
         { allThreads, storeData },
@@ -138,8 +95,40 @@ export default function SidebarThreads({
       ),
     [allThreads, storeData, names, t, isBotWorkspace]
   )
-  const history = useThreadHistory(live, storeData, isBotWorkspace, allThreads)
-  const { threads, doneThreads } = history
+  const history = useThreadHistory(common, storeData, isBotWorkspace, allThreads)
+  const { doneThreads } = history
+  const { botConversations, delegatedConversations } = useThreadDisplay()
+  const roomTabs = useRoomTabs(groups)
+  const additional = useMemo(
+    () =>
+      additionalThreads(managed, allThreads, storeData, {
+        bots: botConversations,
+        delegated: delegatedConversations,
+        names,
+        groups,
+        roomTabs,
+        ownerOf,
+        labels: {
+          home: t('bots.chats.home', 'Home Chat'),
+          newThread: t('threads.untitled', 'New thread'),
+          group: t('threads.group', 'Group')
+        }
+      }),
+    [
+      managed,
+      allThreads,
+      storeData,
+      botConversations,
+      delegatedConversations,
+      names,
+      groups,
+      roomTabs,
+      ownerOf,
+      t
+    ]
+  )
+  // Joined after history so these rows are never saved, completed or reopened from it.
+  const threads = useMemo(() => [...history.threads, ...additional], [history.threads, additional])
   const reopen = useRef<AbortController | null>(null)
   const confirm = useConfirmationDialog()
   const { deleting, deleteThread } = useDeleteThread(history, reopen)
@@ -156,14 +145,16 @@ export default function SidebarThreads({
     }
   }, [threads, doneThreads])
   const launchKey = terminalId && `launch-${terminalId}`
+  const selectedAdditional = additional.find((thread) => isFrontThread(thread, front, leaf))
   const selectedKey =
-    front?.contentType === 'agent-session'
+    selectedAdditional?.additional?.key ??
+    (front?.contentType === 'agent-session'
       ? chatPaneKey(front.entityId)
       : launchKey && history.records.get(launchKey)
         ? launchKey
         : terminalId && leaf && isTerminalLeafId(leaf)
           ? makePaneKey(terminalId, leaf)
-          : undefined
+          : undefined)
   const { selectThread, markThreadRead } = useActivityThreadActionBindings({
     visibleThreads: noBulkThreads,
     markAllReadThreads: noBulkThreads,
@@ -235,6 +226,25 @@ export default function SidebarThreads({
       cancelLaunch()
       onOpen()
       reopen.current?.abort()
+      if (thread.additional) {
+        const controller = new AbortController()
+        reopen.current = controller
+        cancelPendingBotThreadOpen()
+        const intent = watchChatOpenIntent()
+        void loadAdditionalOpener()
+          .then(({ openAdditionalThread }) =>
+            controller.signal.aborted || intent.moved()
+              ? undefined
+              : openAdditionalThread(thread, selectThread, controller.signal)
+          )
+          .catch((error) => {
+            if (!controller.signal.aborted) {
+              toast.error(error instanceof Error ? error.message : String(error))
+            }
+          })
+          .finally(intent.stop)
+        return
+      }
       const saved = thread.saved
       if (saved?.pendingClose) {
         toast.error(
@@ -319,7 +329,8 @@ export default function SidebarThreads({
           doneThreads={doneThreads}
           selectedKey={selectedKey}
           renderRow={(thread) => {
-            const record = history.records.get(thread.paneKey)
+            const key = threadRowKey(thread)
+            const record = thread.additional ? undefined : history.records.get(thread.paneKey)
             const groupId = projectGroupIdFromRepoId(thread.worktree.repoId)
             const home = groupId?.startsWith(THREAD_HOME_GROUP_PREFIX)
             const done = Boolean(record?.done || record?.archived)
@@ -338,10 +349,10 @@ export default function SidebarThreads({
             }
             const card = (
               <ThreadCard
-                key={thread.paneKey}
+                key={key}
                 thread={thread}
                 home={home}
-                selected={selectedKey === thread.paneKey}
+                selected={selectedKey === key}
                 open={open}
                 action={
                   canToggle ? (

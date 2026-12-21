@@ -37413,7 +37413,13 @@
     "projectName": "Название проекта",
     "agentIcon": "Значок агента",
     "timestamp": "Время последней активности",
-    "status": "Индикатор состояния"
+    "status": "Индикатор состояния",
+    "botConversations": "Показывать беседы ботов",
+    "delegatedConversations": "Показывать беседы делегированных агентов",
+    "botConversation": "Беседа бота",
+    "delegatedConversation": "Беседа делегированного агента",
+    "group": "Группа",
+    "conversationUnavailable": "Эта беседа больше недоступна."
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "Дистрибутив WSL «{{distro}}» не запущен.",

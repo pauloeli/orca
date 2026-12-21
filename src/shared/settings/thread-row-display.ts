@@ -4,7 +4,9 @@ export const DEFAULT_THREAD_ROW_DISPLAY = {
   projectName: false,
   agentIcon: false,
   timestamp: true,
-  status: true
+  status: true,
+  botConversations: true,
+  delegatedConversations: true
 }
 
 export type ThreadRowDisplay = typeof DEFAULT_THREAD_ROW_DISPLAY
