@@ -14,7 +14,6 @@ import { botHomeRootOf } from './bot-home-chat-name'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import { botHomeLifecycle } from './bot-home-lifecycle'
-export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
 export { requireStructuredHost } from './bot-structured-host'
 import {
@@ -28,7 +27,7 @@ export { botMessageBody, type BotChatSender, type BotRunFields } from './bot-cha
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { StructuredAgentTurnHost } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
-import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create'
+import { createStructuredAgentSessionForWorktreeLazily } from '../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create-lazy'
 import { createBackgroundStructuredAgentSession } from '../runtime/rpc/methods/structured-agent-session-create-background'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import {
@@ -118,9 +117,8 @@ export function botChatSessions(deps: BotChatDependencies) {
   const adoptContinuedHome = (botId: string, of: BotHomeOf, replaced: string, next: string) =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const key = sessionLockKey(botId, botHomeRootOf(host)(replaced))
-      const saved = await runKeyedSerializedOperation(queues, key, () =>
-        adopt(host, bot, of, replaced, next)
-      )
+      const adoptHome = () => adopt(host, bot, of, replaced, next)
+      const saved = await runKeyedSerializedOperation(queues, key, adoptHome)
       if (saved) {
         await shown(host, saved, of, next)
       }
@@ -244,7 +242,7 @@ export async function startBotSession(
     input.actsFor?.listHolder !== undefined ||
     !opensHostTab(input.actsFor?.actsFor)
       ? createBackgroundStructuredAgentSession
-      : createStructuredAgentSessionForWorktree
+      : createStructuredAgentSessionForWorktreeLazily
   const created = await create({
     runtime,
     ensureHost: host,
@@ -292,6 +290,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
   return botChatSessions({
     bots: runtime.bots,
     host: () => requireStructuredHost(runtime),
+    moveRunChat: (run, from, to) => runtime.moveAutomationRunChat(run, from, to),
     createChat: async (bot, sessionId, of) => {
       await startBotSession(runtime, bot, {
         sessionId,

@@ -5,14 +5,17 @@ import type { StructuredAgentTurnHost } from '../runtime/orchestration/turn-deli
 import type { BotController } from './bot-controller'
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
 import type { BotHomeHost } from './bot-home-chat-name'
+import type { BotHomeHandover } from './bot-home-lifecycle'
+import type { ChatStatusLineHost } from './bot-chat-status-line'
 import type { BotSessionTabHost } from './bot-session-tab-show'
 
 export type BotChatHost = StructuredAgentTurnHost &
   BotHomeHost &
   QueuedCarryHost &
-  BotSessionTabHost
+  BotSessionTabHost &
+  ChatStatusLineHost
 
-export type BotChatDependencies = {
+export type BotChatDependencies = BotHomeHandover & {
   bots: Pick<BotController, 'list' | 'setHome'>
   /** Installs the native-chat host on first use. */
   host: () => Promise<BotChatHost>
@@ -31,13 +34,6 @@ export type BotChatDependencies = {
   closeChat: (
     sessionId: string
   ) => Promise<Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>>
-  /** Hands active Runs and chat-bound waits from a replaced Home Chat to its replacement. */
-  handOverRuns?: (
-    bot: Bot,
-    of: BotHomeOf,
-    replacedSessionId: string | null,
-    nextSessionId: string
-  ) => Promise<void>
   /** Ends the mail a replaced Chat never read; its senders hear the bot started a new Chat. */
   dropUnreadMail: (bot: Bot, replacedSessionId: string | null) => Promise<void>
   /** True when the chat is linked to an external conversation thread. */

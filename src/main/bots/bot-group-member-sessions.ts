@@ -3,6 +3,7 @@ import type { BotGroupMember } from '../../shared/bots/bot-group'
 import type { Bot } from '../../shared/bot-types'
 import { startBotSession } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { followNewBotGroupSeats } from './bot-home-permission-sync'
 import { closeMemberChat } from './bot-mail-chat'
 
 /** One background native session per bot; if any fails to start, the others close. */
@@ -26,6 +27,8 @@ export async function startMembers(
     await closeSessions(groups, members)
     throw failed.reason
   }
+  // Not awaited: the save waits on the bot controller, whose delete waits on this group's queue.
+  void followNewBotGroupSeats(groups.runtime, bots, members)
   return members
 }
 
