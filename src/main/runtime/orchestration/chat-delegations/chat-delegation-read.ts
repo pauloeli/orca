@@ -52,11 +52,12 @@ export function withDelegatedBy(
   })
 }
 
-/** The requested chats' parents up to their principal chat, named by the session each runs in now. */
+/** The parents of the requested chats and of all those `below` others, up to their principal chat, named by the session each runs in now. */
 export function readThreadDelegations(
   db: OrchestrationDb,
   store: AgentSessionRecordReader | null,
-  ids: readonly string[]
+  ids: readonly string[],
+  below: readonly string[] = []
 ): ThreadDelegations {
   const root = chatRootResolver(store)
   const running = createLineageRunningSessionResolver(store)
@@ -84,7 +85,17 @@ export function readThreadDelegations(
     }
     return sessionId
   }
-  for (const id of ids) {
+  const tops = new Set(below.map(root))
+  const isBelow = (chat: string) => {
+    for (let at = parentOf.get(chat)?.parent; at !== undefined; at = parentOf.get(at)?.parent) {
+      if (tops.has(at)) {
+        return true
+      }
+    }
+    return false
+  }
+  const under = tops.size > 0 ? [...parentOf.keys()].filter(isBelow).map(show) : []
+  for (const id of [...ids, ...under]) {
     let child = id
     let link = parentOf.get(root(id))
     while (link && !parents[child]) {

@@ -33,6 +33,7 @@ import { threadRowKey, type SidebarThread as AgentPaneThread } from './thread-re
 import { additionalThreads, isFrontThread } from './additional-threads'
 import { ThreadTreeFilterBar } from './ThreadTreeFilterBar'
 import { useThreadTree, useThreadTreeMemory } from './use-thread-tree'
+import { useMarkThreadDone } from './use-mark-thread-done'
 import { useRoomTabs } from './use-room-tabs'
 import { useThreadBots } from './use-thread-bots'
 import { useActivityThreadActionBindings } from '../../activity/thread-list/use-activity-thread-action-bindings'
@@ -112,10 +113,11 @@ export default function SidebarThreads({
     }),
     [botConversations, delegatedConversations, ownerOf, t]
   )
-  const additional = useMemo(
-    () =>
+  const listAdditional = useCallback(
+    (shown: Pick<typeof treeOptions, 'bots' | 'delegated'>) =>
       additionalThreads(managed, allThreads, storeData, {
         ...treeOptions,
+        ...shown,
         names,
         groups,
         roomTabs,
@@ -123,6 +125,11 @@ export default function SidebarThreads({
       }),
     [managed, allThreads, storeData, treeOptions, names, groups, roomTabs, memory.rows]
   )
+  const additional = useMemo(() => listAdditional(treeOptions), [listAdditional, treeOptions])
+  const listHidden = () =>
+    botConversations && delegatedConversations
+      ? additional
+      : listAdditional({ bots: true, delegated: true })
   const launchKey = terminalId && `launch-${terminalId}`
   const selectedAdditional = additional.find((thread) => isFrontThread(thread, front, leaf))
   const selectedKey =
@@ -142,8 +149,10 @@ export default function SidebarThreads({
     storeData,
     treeOptions,
     isBotWorkspace,
-    selectedKey
+    selectedKey,
+    listHidden
   )
+  const markDone = useMarkThreadDone(history, tree)
   const { keepRow } = tree
   const searching = tree.search.found !== null
   const reopen = useRef<AbortController | null>(null)
@@ -367,6 +376,7 @@ export default function SidebarThreads({
               history={history}
               tree={tree}
               open={open}
+              markDone={markDone}
               deleting={deleting}
               onDelete={deleteThread}
               focusAfterMove={focusAfterMove}

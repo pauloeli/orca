@@ -7,6 +7,15 @@ import { THREAD_DELEGATIONS_MAX_IDS } from '../../../../../shared/rpc-contract/t
 const none: ThreadDelegations = { parents: {}, chats: {} }
 const REFRESH_MS = 60_000
 
+/** The same, read now, along with every chat below `tops`. */
+export const readDelegationsBelow = (tops: readonly string[], ids: readonly string[]) =>
+  callRuntimeRpc<ThreadDelegations>(
+    { kind: 'local' },
+    'threads.delegations',
+    { ids: [...new Set([...tops, ...ids])].slice(0, THREAD_DELEGATIONS_MAX_IDS), below: [...tops] },
+    { suppressFeatureInteraction: true }
+  )
+
 /** Who handed work to these chats on this computer; `revision` moves when one takes a new turn. */
 export function useThreadDelegations(ids: readonly string[], revision: string): ThreadDelegations {
   const [delegations, setDelegations] = useState(none)

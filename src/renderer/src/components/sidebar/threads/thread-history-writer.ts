@@ -58,11 +58,24 @@ function createHistoryWriter(profile: string) {
         removed.push(key)
       }
     }
-    await saveChanges(profile, rows, removed)
-    for (const [key, row] of batch) {
-      if (pending.get(key) === row) {
-        pending.delete(key)
+    const settle = (keys: Iterable<string>) => {
+      for (const key of keys) {
+        if (pending.get(key) === batch.get(key)) {
+          pending.delete(key)
+        }
       }
+    }
+    try {
+      await saveChanges(profile, rows, removed)
+      settle(batch.keys())
+    } catch (error) {
+      if (rows.length < 2) {
+        throw error
+      }
+      // One row the database refuses must not take back the others. Removals wait: a row may be moving keys.
+      const alone = await Promise.allSettled(rows.map((row) => saveChanges(profile, [row], [])))
+      settle(rows.filter((_, index) => alone[index].status === 'fulfilled').map((row) => row.key))
+      throw error
     }
   }
   function flush() {
@@ -101,6 +114,9 @@ function createHistoryWriter(profile: string) {
       try {
         await flush()
       } catch (error) {
+        if (!pending.has(record.key)) {
+          return
+        }
         const restored = rollbackReplacement(pending, record, marker)
         if (restored) {
           pending.set(restored.key, restored)
@@ -114,6 +130,10 @@ function createHistoryWriter(profile: string) {
       try {
         await flush()
       } catch (error) {
+        // Saved on its own after the batch it was in failed.
+        if (!pending.has(row.key)) {
+          return
+        }
         const latest = pending.get(row.key)
         if (choices.get(row.key) !== row || (latest && latest.turn !== row.turn)) {
           return

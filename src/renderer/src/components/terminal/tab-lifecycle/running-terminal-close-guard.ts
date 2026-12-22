@@ -36,6 +36,29 @@ export function shouldConfirmRunningTerminalClose(
   return isUserReason(options?.reason) && isUserReason(options?.hostCloseReason)
 }
 
+async function findBusyPtys(terminalTabId: string, ptyIds: string[]): Promise<string[]> {
+  const probes = await probePtyRunningWork(ptyIds, { timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS })
+  // Unanswered probes are unknown; prompt for every candidate rather than kill uninspected remote work.
+  if (probes.some((probe) => probe.timedOut)) {
+    return ptyIds
+  }
+  // "Could not tell" must not kill a bound pty's work (#33265); layout-only ids are often stale leaves that never answer.
+  const boundPtyIds = new Set(useAppStore.getState().ptyIdsByTabId?.[terminalTabId] ?? [])
+  return probes
+    .filter(
+      (probe) =>
+        probe.verdict === 'live' ||
+        (probe.verdict === 'unverifiable' && boundPtyIds.has(probe.ptyId))
+    )
+    .map((probe) => probe.ptyId)
+}
+
+/** Whether closing this terminal tab would stop running work, for a caller that asks about several at once. */
+export async function terminalTabHasRunningWork(terminalTabId: string): Promise<boolean> {
+  const ptyIds = collectTabPtyIds(useAppStore.getState(), terminalTabId)
+  return ptyIds.length > 0 && (await findBusyPtys(terminalTabId, ptyIds)).length > 0
+}
+
 export function guardRunningTerminalClose(params: {
   terminalTabId: string
   /** The workspace owning the tab; names it in the prompt. */
@@ -108,25 +131,11 @@ export function guardRunningTerminalClose(params: {
     pendingCloses.delete(terminalTabId)
   }
 
-  void probePtyRunningWork(ptyIds, { timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS })
-    .then((probes) => {
+  void findBusyPtys(terminalTabId, ptyIds)
+    .then((busyPtyIds) => {
       if (decided) {
         return
       }
-      // Unanswered probes are unknown; prompt for every candidate rather than kill uninspected remote work.
-      if (probes.some((probe) => probe.timedOut)) {
-        confirmClose(ptyIds)
-        return
-      }
-      // "Could not tell" must not kill a bound pty's work (#33265); layout-only ids are often stale leaves that never answer.
-      const boundPtyIds = new Set(useAppStore.getState().ptyIdsByTabId?.[terminalTabId] ?? [])
-      const busyPtyIds = probes
-        .filter(
-          (probe) =>
-            probe.verdict === 'live' ||
-            (probe.verdict === 'unverifiable' && boundPtyIds.has(probe.ptyId))
-        )
-        .map((probe) => probe.ptyId)
       if (busyPtyIds.length === 0) {
         closeNow()
         return

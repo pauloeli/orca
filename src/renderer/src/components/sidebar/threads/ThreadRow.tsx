@@ -4,9 +4,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { THREAD_HOME_GROUP_PREFIX } from '../../../../../shared/folder-workspaces/thread-home'
-import { closeThreadTab } from './close-thread-tab'
 import { isAdditionalRow } from './remembered-thread'
 import { canMarkUnread } from './thread-unread'
+import { canChangeDone } from './use-mark-thread-done'
 import { ThreadCard, ThreadDoneButton } from './ThreadCard'
 import { ThreadMenu } from './ThreadMenu'
 import type { useThreadHistory } from './thread-history'
@@ -23,6 +23,7 @@ export function ThreadRow({
   history,
   tree,
   open,
+  markDone,
   deleting,
   onDelete,
   focusAfterMove
@@ -34,6 +35,8 @@ export function ThreadRow({
   history: ReturnType<typeof useThreadHistory>
   tree: ReturnType<typeof useThreadTree>
   open: (thread: SidebarThread) => void
+  /** Marks the thread and every one below it done. */
+  markDone: (thread: SidebarThread) => void
   deleting: string | null
   onDelete: (thread: SidebarThread) => Promise<void>
   /** The button a keyboard press moves away, so focus can follow. */
@@ -43,34 +46,26 @@ export function ThreadRow({
   const { item: thread } = row
   const record = thread.additional ? undefined : history.records.get(thread.paneKey)
   const done = record ? Boolean(record.done || record.archived) : listedDone
-  const action = done ? t('threads.reopen', 'Reopen thread') : t('threads.markDone', 'Mark as done')
+  const action = done
+    ? t('threads.reopen', 'Reopen thread')
+    : row.openBelow
+      ? t('threads.markDoneBelow', 'Mark as done with its child threads')
+      : t('threads.markDone', 'Mark as done')
   const editable = Boolean(record && history.canEdit(record.key) && deleting !== record.key)
   const canToggle =
     isAdditionalRow(thread) ||
-    ((record ? editable && !record.pendingClose : true) &&
-      thread.paneKey !== `launch-${thread.tab.id}`)
+    (canChangeDone(thread, history) && (!record || deleting !== record.key))
 
-  const setDone = (next: boolean) => {
+  const reopen = () => {
     if (isAdditionalRow(thread)) {
-      tree.markDone(thread, next)
+      tree.markDone(thread, false)
       return
     }
     void history
-      .setDone(thread.paneKey, next)
+      .setDone(thread.paneKey, false)
       .catch(() => toast.error(t('threads.doneError', 'Could not save the thread status.')))
   }
-  const toggleDone = () => {
-    if (done) {
-      setDone(false)
-    } else {
-      closeThreadTab(thread, () => {
-        if (row.unread) {
-          tree.setRead(thread, true)
-        }
-        setDone(true)
-      })
-    }
-  }
+  const toggleDone = () => (done ? reopen() : markDone(thread))
   return (
     <ThreadMenu
       done={done}

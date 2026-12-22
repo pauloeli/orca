@@ -130,4 +130,19 @@ describe('readThreadDelegations', () => {
     mail(address(B), address(C), 'handoff')
     expect(readThreadDelegations(db, store, [C]).parents[C].parent).toBe(B)
   })
+
+  it('tells of every chat below another without being asked for them, but not of one handed on', () => {
+    const D = testOrcaSessionId('5e6f7a8b-9cad-4ebf-8adb-4c5d6e7f8a9b')
+    const by = (sessionId: string) => ({
+      origin: { kind: 'bot-request' as const, creator: { sessionId } },
+      createdAt: 1
+    })
+    const store = reader(record(A), record(B, by(A)), record(C), record(D, by(A)))
+    dispatch(B)
+    mail(address(C), address(D), 'handoff')
+    const { parents, chats } = readThreadDelegations(db, store, [], [A])
+    expect(Object.keys(parents).toSorted()).toEqual([B, WORKER_PANE].toSorted())
+    expect(chats[B]).toBeDefined()
+    expect(chats[D]).toBeUndefined()
+  })
 })

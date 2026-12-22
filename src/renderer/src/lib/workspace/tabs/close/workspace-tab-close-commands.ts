@@ -56,6 +56,8 @@ export function createWorkspaceTabCloseCommands({
       skipRunningProcessConfirm?: boolean
       /** Ask before stopping a chat in Threads too, where a plain close does not. */
       confirmListedThread?: boolean
+      /** The caller already asked about the pin. */
+      skipPinnedConfirm?: boolean
     }
   ) => {
     const item = groupTabs.find((candidate) => candidate.id === itemId)
@@ -143,6 +145,7 @@ export function createWorkspaceTabCloseCommands({
       closeTerminalTab(item.entityId, {
         reason: 'user',
         ...(opts?.skipRunningProcessConfirm ? { skipRunningProcessConfirm: true } : {}),
+        ...(opts?.skipPinnedConfirm ? { force: true } : {}),
         ...(whenEmptied ? { onClosed: whenEmptied } : {})
       })
       return

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatDelegationParent } from '../../../../../shared/threads/chat-delegation'
-import { buildThreadTree, type ThreadTreeFilter, type ThreadTreeInput } from './thread-tree'
+import {
+  buildThreadTree,
+  openThreadsBelow,
+  type ThreadTreeFilter,
+  type ThreadTreeInput
+} from './thread-tree'
 import type { ThreadTreeState } from './thread-tree-state'
 
 const node = (
@@ -210,5 +215,35 @@ describe('buildThreadTree', () => {
       { c: by('a', 1), b: by('d', 2) }
     )
     expect(open).toHaveLength(2)
+  })
+})
+
+describe('openThreadsBelow', () => {
+  const rows = [
+    node('top', 'done', 1),
+    node('child', 'running', 2),
+    node('closed', 'done', 3, { closed: true }),
+    node('grandchild', 'done', 4),
+    node('sibling', 'done', 5),
+    node('moved', 'done', 6)
+  ]
+  const parents = {
+    child: by('top', 1),
+    closed: by('child', 2),
+    grandchild: by('closed', 3),
+    // Its own parent has no row, so it hangs from the next one up.
+    unlisted: by('child', 4),
+    sibling: by('unlisted', 5),
+    moved: by('elsewhere', 6)
+  }
+  it('takes every level, through done and unlisted chats, but not a chat handed on', () => {
+    expect(openThreadsBelow(rows, parents, 'top').toSorted()).toEqual([
+      'child',
+      'grandchild',
+      'sibling'
+    ])
+  })
+  it('never reaches the parent or siblings of a child', () => {
+    expect(openThreadsBelow(rows, parents, 'closed')).toEqual(['grandchild'])
   })
 })

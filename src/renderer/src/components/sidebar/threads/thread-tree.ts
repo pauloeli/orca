@@ -33,6 +33,8 @@ export type ThreadTreeRow<T> = {
   /** The first shown child's state, for the line that leaves this row. */
   leads?: ThreadTreeState
   hasChildren: boolean
+  /** A chat below is still in the main list, wherever this row and the filter put it. */
+  openBelow: boolean
   collapsed: boolean
   /** States of every chat below in the same list, whatever the filter hides. */
   counts: ThreadTreeCounts
@@ -54,6 +56,7 @@ type Node<T> = ThreadTreeInput<T> & {
   shownState: ThreadTreeState
   counts: ThreadTreeCounts
   latest: number
+  openBelow: boolean
 }
 
 const isActive = (state: ThreadTreeState) =>
@@ -66,7 +69,8 @@ function link<T>(inputs: readonly ThreadTreeInput<T>[], parents: ThreadDelegatio
     children: [],
     shownState: input.state,
     counts: {},
-    latest: input.at
+    latest: input.at,
+    openBelow: false
   }))
   const byId = new Map(nodes.flatMap((node) => node.ids.map((id) => [id, node] as const)))
   const isBelow = (node: Node<T> | undefined, top: Node<T>) => {
@@ -104,10 +108,24 @@ function link<T>(inputs: readonly ThreadTreeInput<T>[], parents: ThreadDelegatio
   return nodes
 }
 
+/** The rows below `key` at every level that are not under Done, nearest first. */
+export function openThreadsBelow<T>(
+  inputs: readonly ThreadTreeInput<T>[],
+  parents: ThreadDelegations['parents'],
+  key: string
+): T[] {
+  const below = [...(link(inputs, parents).find((node) => node.key === key)?.children ?? [])]
+  for (const node of below) {
+    below.push(...node.children)
+  }
+  return below.filter((node) => !node.closed).map((node) => node.item)
+}
+
 function settle<T>(node: Node<T>, listed: ReadonlySet<Node<T>>): void {
   for (const child of node.children) {
     settle(child, listed)
     node.latest = Math.max(node.latest, child.latest)
+    node.openBelow ||= child.openBelow || listed.has(child)
     if (listed.has(child) !== listed.has(node)) {
       continue
     }
@@ -237,6 +255,7 @@ export function buildThreadTree<T>(
         guides,
         leads: collapsed ? undefined : children[0]?.shownState,
         hasChildren: children.length > 0,
+        openBelow: node.openBelow,
         collapsed,
         counts: node.counts,
         needsYouBelow: (node.counts.attention ?? 0) > 0,

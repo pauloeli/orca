@@ -4284,6 +4284,16 @@
       "count_other": "{{count}} running terminals"
     }
   },
+  "threads": {
+    "doneBelowRunning_one": "{{count}} running conversation will be stopped.",
+    "doneBelowRunning_other": "{{count}} running conversations will be stopped.",
+    "doneBelowTabs_one": "{{count}} tab that is pinned or has a process in its terminal will be closed.",
+    "doneBelowTabs_other": "{{count}} tabs that are pinned or have a process in their terminal will be closed.",
+    "resultCount_one": "{{count}} result",
+    "resultCount_other": "{{count}} results",
+    "searchUnreadable_one": "The content of {{count}} conversation could not be read.",
+    "searchUnreadable_other": "The content of {{count}} conversations could not be read."
+  },
   "updates": {
     "failure": {
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",

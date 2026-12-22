@@ -10,11 +10,16 @@ export const THREAD_DELEGATION_METHODS = [
     name: 'threads.delegations',
     ...notShared('workspace'),
     params: ThreadDelegationsRead,
-    handler: async ({ ids }, { runtime }) => {
+    handler: async ({ ids, below }, { runtime }) => {
       await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
         runtime.ensureStructuredAgentSessionHost()
       ).catch(() => undefined)
-      return readThreadDelegations(runtime.getOrchestrationDb(), readAgentSessionRecordStore(), ids)
+      return readThreadDelegations(
+        runtime.getOrchestrationDb(),
+        readAgentSessionRecordStore(),
+        ids,
+        below
+      )
     }
   })
 ] as const

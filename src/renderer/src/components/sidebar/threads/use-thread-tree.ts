@@ -9,10 +9,15 @@ import { contextRows, delegationIds } from './thread-delegation-rows'
 import { isMarkedDone, outdatedDoneMarks, setThreadDone } from './thread-done-marks'
 import type { useThreadHistory } from './thread-history'
 import { threadRowKey, type SidebarThread } from './thread-record'
-import { buildThreadTree, type ThreadTreeFilter, type ThreadTreeInput } from './thread-tree'
+import {
+  buildThreadTree,
+  openThreadsBelow,
+  type ThreadTreeFilter,
+  type ThreadTreeInput
+} from './thread-tree'
 import { threadTreeMemory } from './thread-tree-memory'
 import { threadOwnState, threadTurn } from './thread-tree-state'
-import { useThreadDelegations } from './use-thread-delegations'
+import { readDelegationsBelow, useThreadDelegations } from './use-thread-delegations'
 import { isThreadUnread, setThreadRead } from './thread-unread'
 import { useKeptUnreadRow, useThreadReads } from './use-thread-reads'
 import { useHeldThreadOrder } from './use-held-thread-order'
@@ -34,7 +39,9 @@ export function useThreadTree(
   store: Store,
   options: Pick<AdditionalThreadOptions, 'bots' | 'delegated' | 'ownerOf' | 'labels'>,
   isBotWorkspace: (worktree: Worktree) => boolean,
-  selectedKey: string | undefined
+  selectedKey: string | undefined,
+  /** The bot and delegated rows, with those the display options hide. */
+  listHidden: () => readonly AdditionalRow[]
 ) {
   const [filter, setFilterState] = useState<ThreadTreeFilter>('all')
   // A filter opens every branch that leads to a match; folding one then lasts as long as the filter.
@@ -190,8 +197,44 @@ export function useThreadTree(
     },
     [filter, searching]
   )
+  /**
+   * Every chat below this one that is not done yet, whatever the list hides or never listed.
+   * `complete` is false when only what the list knows could be read.
+   */
+  const openBelow = async (top: SidebarThread) => {
+    const hidden = listHidden()
+    const rowIds = [...own.flatMap((row) => row.ids), ...hidden.flatMap(delegationIds)]
+    const tops = delegationIds(top)
+    const read =
+      tops.length > 0
+        ? await readDelegationsBelow(tops, rowIds).catch((error) => {
+            console.warn('Could not read the delegated chats', error)
+            return null
+          })
+        : { parents, chats: {} }
+    const known = read ?? { parents, chats }
+    const every = { ...options, bots: true, delegated: true }
+    const unlisted = contextRows(known.chats, new Set(rowIds), store, every, isBotWorkspace)
+    const managed = [...hidden, ...unlisted].map((item) => ({
+      item,
+      closed: isMarkedDone(item, closes, known.parents),
+      ids: delegationIds(item)
+    }))
+    const rows = [...own, ...managed].map((row) => ({
+      ...row,
+      item: { ...row.item, unread: isThreadUnread(row.item, reads) },
+      key: threadRowKey(row.item),
+      state: threadOwnState(row.item),
+      at: row.item.latestTimestamp
+    }))
+    return {
+      threads: openThreadsBelow<SidebarThread>(rows, known.parents, threadRowKey(top)),
+      complete: read !== null
+    }
+  }
   return {
     ...tree,
+    openBelow,
     filter,
     setFilter,
     toggle,
@@ -205,7 +248,13 @@ export function useThreadTree(
       }
     },
     /** Notes that the user is done with a bot or delegated chat, or wants it back. */
-    markDone: (row: AdditionalRow, done: boolean) => setThreadDone(memory, row, done, additional)
+    markDone: (row: AdditionalRow, done: boolean) => {
+      // The mark of a chat never listed would be dropped as a closed tab's.
+      const unlisted = done && !remembered.has(row.additional.key)
+      const saved = unlisted ? rememberThread(row, undefined, false) : null
+      memory.remember(saved ? [saved] : [])
+      setThreadDone(memory, row, done, additional)
+    }
   }
 }
 
