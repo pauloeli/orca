@@ -18,14 +18,18 @@ const entitlementsPath = path.join(
 const bundleId = process.env.ORCA_COMPUTER_MACOS_BUNDLE_ID ?? 'com.stablyai.orca.computer-use'
 const displayName = 'Orca Computer Use'
 const signingIdentity = resolveSigningIdentity()
-const universalTriples = ['arm64-apple-macosx', 'x86_64-apple-macosx']
+// Release workflows build helpers without ORCA_MAC_RELEASE and share one cache across arm64 and x64 runners.
+const universal = process.env.ORCA_MAC_RELEASE === '1' || process.env.GITHUB_ACTIONS === 'true'
+const triples = universal
+  ? ['arm64-apple-macosx', 'x86_64-apple-macosx']
+  : [process.arch === 'arm64' ? 'arm64-apple-macosx' : 'x86_64-apple-macosx']
 
 if (process.platform !== 'darwin') {
   process.exit(0)
 }
 
 assertPackageMatchesDeploymentTarget()
-buildUniversalBinary()
+buildBinary()
 chmodSync(binaryPath, 0o755)
 createHelperApp()
 
@@ -42,8 +46,8 @@ function assertPackageMatchesDeploymentTarget() {
   }
 }
 
-function buildUniversalBinary() {
-  const builtBinaries = universalTriples.map((triple) => {
+function buildBinary() {
+  const builtBinaries = triples.map((triple) => {
     // SwiftPM 6.4+ swiftbuild default skips the .build/<triple>/release layout lipo reads (#21145)
     run('swift', [
       'build',
@@ -58,10 +62,14 @@ function buildUniversalBinary() {
     ])
     return path.join(packagePath, '.build', triple, 'release', 'orca-computer-use-macos')
   })
-  // Replace SwiftPM's .build/release symlink with a real directory so CI caches archive the universal outputs.
+  // Replace SwiftPM's .build/release symlink with a real directory so CI caches archive the final outputs.
   rmSync(path.dirname(binaryPath), { recursive: true, force: true })
   mkdirSync(path.dirname(binaryPath), { recursive: true })
-  run('lipo', ['-create', ...builtBinaries, '-output', binaryPath])
+  if (builtBinaries.length === 1) {
+    copyFileSync(builtBinaries[0], binaryPath)
+  } else {
+    run('lipo', ['-create', ...builtBinaries, '-output', binaryPath])
+  }
   run('strip', ['-x', binaryPath])
 }
 
