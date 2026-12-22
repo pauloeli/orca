@@ -34,8 +34,18 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
     ].join('  '),
     ...(asked ? [`  last asked: ${asked}`] : []),
     ...(said ? [`  last said:  ${said}`] : []),
-    ...(chat.origin ? [`  origin:     ${formatOrigin(chat.origin)}`] : [])
+    ...(chat.origin ? [`  origin:     ${formatOrigin(chat.origin)}`] : []),
+    ...(chat.delegatedBy ? [`  delegated:  ${formatDelegatedBy(chat.delegatedBy, now)}`] : [])
   ].join('\n')
+}
+
+function formatDelegatedBy(by: NonNullable<BotChatRow['delegatedBy']>, now: number): string {
+  const when = ago(by.at, now)
+  // A terminal agent has no chat to name.
+  const from = by.chatId.includes(':')
+    ? `terminal ${by.chatId}`
+    : `${BOT_CHAT_ID_PREFIX}${by.chatId}`
+  return [`by ${from}`, by.via, ...(when ? [when] : [])].join('  ')
 }
 
 /** One line: the kind, then the creating chat, bot, Dispatch and automation it names. */

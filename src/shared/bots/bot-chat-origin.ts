@@ -40,10 +40,14 @@ export function botChatOriginOf(
 }
 
 /** A teammate sees what kind of thing made a chat, never the owner's chat, Dispatch or message ids. */
-export function botChatOriginForTeammate(origin: BotChatOrigin): BotChatOrigin {
+function botChatOriginForTeammate(origin: BotChatOrigin): BotChatOrigin {
   return {
     kind: origin.kind,
     evidence: origin.evidence,
     ...(origin.at === undefined ? {} : { at: origin.at })
   }
+}
+
+export function withTeammateOrigin<Chat extends { origin?: BotChatOrigin }>(chat: Chat): Chat {
+  return chat.origin ? { ...chat, origin: botChatOriginForTeammate(chat.origin) } : chat
 }

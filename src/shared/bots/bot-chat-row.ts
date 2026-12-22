@@ -1,5 +1,6 @@
 import type { BotHomeOf } from './bot-home-of'
 import type { BotChatOrigin } from './bot-chat-origin'
+import type { ChatDelegationVia } from '../threads/chat-delegation'
 export type { BotChatOrigin }
 
 /** How a chat is printed and named in `--chat`; `--chat` takes it with or without the prefix. */
@@ -24,6 +25,8 @@ export type BotChatRow = {
   reason?: BotChatUnreachable
   /** What made the chat; absent from hosts that record no origin. */
   origin?: BotChatOrigin
+  /** The chat that last handed it work, as Threads nests it; absent for a principal chat and from older hosts. */
+  delegatedBy?: { chatId: string; at: number; via: ChatDelegationVia }
 }
 
 /** Why one of a bot's chats takes no mail, from the delivery check's own refusal. */

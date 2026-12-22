@@ -1,21 +1,29 @@
 import { memo, type ReactNode } from 'react'
 import { Check, RotateCcw, ChevronRight } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useThreadDisplay } from './ThreadDisplayMenu'
 import { Button } from '@/components/ui/button'
-import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
-import {
-  activityThreadStatusId,
-  threadAgentStateLabel
-} from '../../activity/threads/activity-thread-presentation'
+import { threadAgentStateLabel } from '../../activity/threads/activity-thread-presentation'
+import type { Bot } from '../../../../../shared/bot-types'
+import { BotAvatar } from '../../bots/BotAvatar'
 import type { SidebarThread as AgentPaneThread } from './thread-record'
+import type { ThreadTreeRow } from './thread-tree'
+import { isPendingThread, threadTurn, type ThreadTreeState } from './thread-tree-state'
+import { formatThreadTime } from './thread-tree-time'
+import {
+  NeedsYouBelowIcon,
+  ThreadStateIcon,
+  ThreadTreeCountChips,
+  ThreadTreeLines,
+  threadIndentPx,
+  threadTreeStateLabel
+} from './ThreadTreeMarks'
 import { useBotHostLabel } from '../../bots/use-bot-host-label'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 
@@ -50,27 +58,26 @@ export function ThreadDoneButton({
 }
 
 export const ThreadCard = memo(function ThreadCard({
-  thread,
+  row,
+  bot,
   selected,
   action,
   home = false,
-  open
+  open,
+  toggle
 }: {
-  thread: AgentPaneThread
+  row: ThreadTreeRow<AgentPaneThread>
+  /** Whose chat it is; its picture leads the row. */
+  bot?: Bot
   selected: boolean
   home?: boolean
   action?: ReactNode
   open: (thread: AgentPaneThread) => void
+  toggle: (key: string) => void
 }) {
   const t = useTranslate()
-  const locale = useIntlLocale()
+  const { item: thread, state, depth, collapsed, hasChildren } = row
   const display = useThreadDisplay()
-  const showTime = display.timestamp && thread.latestTimestamp > 0
-  const timestamp = useNowSnapshot(
-    30000,
-    (now) => (showTime ? formatUiShortTimeAgo(thread.latestTimestamp, locale, now) : ''),
-    showTime
-  )
   const project = thread.repo?.displayName
   const workspace = home
     ? t('threads.home', 'Home')
@@ -83,7 +90,7 @@ export const ThreadCard = memo(function ThreadCard({
   const source = additional ? [additional.owner ?? agent, host] : []
   const place = additional?.ownsWorkspace ? null : workspace
   const location = [...source, project, place !== project && place].filter(Boolean).join(' · ')
-  const badgeRepo = display.projectBadge && thread.repo
+  const badgeRepo = display.projectBadge && !additional && thread.repo
   const showProject = display.projectName || (display.workspaceName && !workspace)
   const subtitle = [
     ...source,
@@ -92,126 +99,211 @@ export const ThreadCard = memo(function ThreadCard({
   ]
     .filter(Boolean)
     .join(' · ')
-  const pending = !thread.latestEvent && !thread.currentAgentState && !thread.paneEntry
-  const status = thread.saved?.pendingClose
-    ? t('threads.stopUnconfirmed', 'Could not confirm the agent stopped. Retry Delete thread.')
-    : thread.saved
-      ? t('threads.closed', 'Closed')
-      : pending
-        ? t('threads.open', 'Open')
-        : threadAgentStateLabel(thread, t)
-  const state = activityThreadStatusId(thread)
+  const status = threadStatusLabel(thread, state, t)
   const kind =
     additional &&
     (additional.origin === 'bot'
       ? t('threads.botConversation', 'Bot conversation')
       : t('threads.delegatedConversation', 'Delegated agent conversation'))
-  const showState = !pending && state !== 'idle'
+  const needsYouBelow = display.status && !collapsed && row.needsYouBelow
+  const showCounts = display.status && collapsed
+  const showState =
+    display.status && !collapsed && !(state === 'neutral' && isPendingThread(thread) && !additional)
   return (
-    <div
-      className={cn(
-        'group/thread worktree-agent-row-hover relative rounded-md text-[13px]',
-        selected && 'bg-worktree-sidebar-accent'
-      )}
-    >
-      {/* A sibling of the action, since buttons cannot nest. */}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            data-thread-target=""
-            aria-current={selected || undefined}
-            data-current={selected || undefined}
-            aria-label={[taskTitle, kind, agent, location, status].filter(Boolean).join(', ')}
-            onClick={() => open(thread)}
-            className="absolute inset-0 cursor-pointer rounded-md focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
-          />
-        </TooltipTrigger>
-        <TooltipContent
-          side="right"
-          align="start"
-          sideOffset={14}
-          variant="notice-card"
-          className="pointer-events-none"
-          showArrow={false}
-        >
-          <div className="space-y-2.5 wrap-anywhere">
-            <div className="space-y-1">
-              <div className="text-[13px] font-semibold leading-5">{taskTitle}</div>
-              {location && (
-                <div className="flex items-center gap-1.5 text-muted-foreground">
-                  {thread.repo && <RepoMark repo={thread.repo} />}
-                  <span>{location}</span>
-                </div>
-              )}
-              {kind && <div className="text-muted-foreground">{kind}</div>}
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
-              <span className="inline-flex items-center gap-1.5">
-                <AgentTypeIcon agentType={thread.agentType} size={14} />
-                {agent}
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                {showState && !thread.saved && (
-                  <AgentStateDot state={state} title={null} unread={thread.unread} />
-                )}
-                {status}
-              </span>
-            </div>
-          </div>
-        </TooltipContent>
-      </Tooltip>
-      <div className="pointer-events-none relative flex items-start gap-1.5 py-1.5 pl-3 pr-2">
-        {badgeRepo && <RepoMark repo={badgeRepo} className="mt-0.5" />}
-        {display.agentIcon && (
-          <span aria-hidden className="flex h-5 shrink-0 items-center">
-            <AgentTypeIcon agentType={thread.agentType} size={14} />
-          </span>
+    <div className={cn(row.startsGroup && 'mt-1 border-t border-worktree-sidebar-border pt-1')}>
+      <div
+        data-thread-state={state}
+        data-thread-depth={depth}
+        className={cn(
+          'group/thread worktree-agent-row-hover relative rounded-md text-[13px]',
+          selected && 'bg-worktree-sidebar-accent'
         )}
-        <div className="min-w-0 flex-1">
-          <span className="flex h-5 items-center gap-1.5">
-            <span
-              aria-hidden
-              className={cn(
-                'min-w-0 flex-1 truncate',
-                thread.unread
-                  ? 'font-medium text-foreground'
-                  : selected
-                    ? 'text-foreground'
-                    : 'text-foreground/70'
-              )}
-            >
-              {taskTitle}
-            </span>
-            {action}
-            {showTime && (
+      >
+        {/* A sibling of the actions, since buttons cannot nest. */}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              data-thread-target=""
+              aria-current={selected || undefined}
+              data-current={selected || undefined}
+              aria-label={[
+                taskTitle,
+                kind,
+                agent,
+                location,
+                status,
+                row.needsYouBelow &&
+                  t('threads.needsYouBelow', 'A delegated conversation needs you')
+              ]
+                .filter(Boolean)
+                .join(', ')}
+              onClick={() => open(thread)}
+              className="absolute inset-0 cursor-pointer rounded-md focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
+            />
+          </TooltipTrigger>
+          <TooltipContent
+            side="right"
+            align="start"
+            sideOffset={14}
+            variant="notice-card"
+            className="pointer-events-none"
+            showArrow={false}
+          >
+            <div className="space-y-2.5 wrap-anywhere">
+              <div className="space-y-1">
+                <div className="text-[13px] font-semibold leading-5">{taskTitle}</div>
+                {location && (
+                  <div className="flex items-center gap-1.5 text-muted-foreground">
+                    {thread.repo && <RepoMark repo={thread.repo} />}
+                    <span>{location}</span>
+                  </div>
+                )}
+                {kind && <div className="text-muted-foreground">{kind}</div>}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
+                <span className="inline-flex items-center gap-1.5">
+                  <AgentTypeIcon agentType={thread.agentType} size={14} />
+                  {agent}
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                  {state !== 'neutral' && <ThreadStateIcon state={state} />}
+                  {status}
+                </span>
+              </div>
+            </div>
+          </TooltipContent>
+        </Tooltip>
+        <ThreadTreeLines row={row} />
+        <div
+          className="pointer-events-none relative flex items-start gap-1.5 py-1.5 pl-1 pr-2"
+          style={{ marginLeft: threadIndentPx(depth) }}
+        >
+          <span className="flex h-5 w-4 shrink-0 items-center justify-center">
+            {hasChildren && (
+              <button
+                type="button"
+                aria-expanded={!collapsed}
+                aria-label={
+                  collapsed
+                    ? t('threads.expandBranch', 'Expand {{title}}', { title: taskTitle })
+                    : t('threads.collapseBranch', 'Collapse {{title}}', { title: taskTitle })
+                }
+                onClick={() => toggle(row.key)}
+                className="pointer-events-auto flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-worktree-sidebar-ring"
+              >
+                <ChevronRight className={cn('size-3.5', !collapsed && 'rotate-90')} />
+              </button>
+            )}
+          </span>
+          {badgeRepo && <RepoMark repo={badgeRepo} className="mt-0.5" />}
+          {bot ? (
+            <BotAvatar bot={bot} className="mt-1 size-7" />
+          ) : (
+            (display.agentIcon || additional) && (
               <span
                 aria-hidden
                 className={cn(
-                  'shrink-0 text-2xs tabular-nums',
-                  selected ? 'text-foreground/80' : 'text-muted-foreground'
+                  'flex shrink-0 items-center justify-center',
+                  additional ? 'mt-1 size-7 rounded-md bg-foreground/7' : 'h-5'
                 )}
               >
-                {timestamp}
+                <AgentTypeIcon agentType={thread.agentType} size={additional ? 16 : 14} />
               </span>
-            )}
-            {/* The empty slot keeps times aligned. */}
-            {display.status && (
-              <span aria-hidden className="flex size-2.5 shrink-0">
-                {showState && <AgentStateDot state={state} title={null} unread={thread.unread} />}
-              </span>
-            )}
-          </span>
-          {subtitle && (
-            <span aria-hidden className="mt-0.5 block truncate text-2xs text-muted-foreground">
-              {subtitle}
-            </span>
+            )
           )}
+          <div className="min-w-0 flex-1">
+            <span className="flex h-5 items-center gap-1.5">
+              <span
+                aria-hidden
+                className={cn(
+                  'min-w-0 flex-1 truncate',
+                  'text-foreground',
+                  thread.unread ? 'font-semibold' : 'font-medium'
+                )}
+              >
+                {taskTitle}
+              </span>
+              {action}
+              {needsYouBelow ? (
+                <NeedsYouBelowIcon />
+              ) : (
+                showState && state === 'done' && <ThreadStateIcon state="done" />
+              )}
+              {display.timestamp && (
+                <ThreadTime thread={thread} state={state} selected={selected} />
+              )}
+            </span>
+            {(subtitle || showCounts || showState) && (
+              <span
+                aria-hidden
+                className="mt-0.5 flex min-h-4 items-center gap-1 text-2xs text-muted-foreground"
+              >
+                {subtitle && <span className="min-w-0 truncate">{subtitle}</span>}
+                {subtitle && (showCounts || showState) && <span>·</span>}
+                {showCounts ? (
+                  <ThreadTreeCountChips counts={row.counts} />
+                ) : (
+                  showState && (
+                    <span className="flex shrink-0 items-center gap-1">
+                      {state !== 'neutral' && <ThreadStateIcon state={state} />}
+                      {status}
+                    </span>
+                  )
+                )}
+              </span>
+            )}
+          </div>
         </div>
       </div>
     </div>
   )
 })
+
+function threadStatusLabel(
+  thread: AgentPaneThread,
+  state: ThreadTreeState,
+  t: ReturnType<typeof useTranslate>
+): string {
+  if (thread.saved?.pendingClose) {
+    return t('threads.stopUnconfirmed', 'Could not confirm the agent stopped. Retry Delete thread.')
+  }
+  if (state !== 'neutral') {
+    return threadTreeStateLabel(state, t)
+  }
+  if (thread.saved || (thread.additional && !thread.additional.open)) {
+    return t('threads.closed', 'Closed')
+  }
+  return isPendingThread(thread) ? t('threads.open', 'Open') : threadAgentStateLabel(thread, t)
+}
+
+/** Alone in its component, so a running turn's seconds never repaint the row. */
+function ThreadTime({
+  thread,
+  state,
+  selected
+}: {
+  thread: AgentPaneThread
+  state: ThreadTreeState
+  selected: boolean
+}) {
+  const locale = useIntlLocale()
+  const time = useNowSnapshot(state === 'running' ? 1000 : 30_000, (now) =>
+    formatThreadTime(state, threadTurn(thread), thread.latestTimestamp, now, locale)
+  )
+  return (
+    <span
+      aria-hidden
+      data-thread-time=""
+      className={cn(
+        'shrink-0 text-2xs tabular-nums',
+        selected ? 'text-foreground/80' : 'text-muted-foreground'
+      )}
+    >
+      {time}
+    </span>
+  )
+}
 
 export function DoneHeader({
   expanded,

@@ -9,6 +9,7 @@ import {
   runAfterEditorFramesFlush
 } from '../../editor/save/flush/editor-pending-flush'
 import { closeTerminalTab } from './terminal-tab-actions'
+import { noteUserClosedTab } from '@/components/sidebar/threads/thread-tree-memory'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { closeWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-close'
 import { getActiveWorktreeRuntimeEnvironmentId } from '../workbench/terminal-workspace-model'
@@ -70,10 +71,12 @@ export function useTerminalBulkCloseActions(
         }
         if (unifiedTab?.contentType === 'agent-session') {
           state.closeUnifiedTab(unifiedTab.id)
+          noteUserClosedTab(unifiedTab.entityId)
           continue
         }
         if ((state.tabsByWorktree[activeWorktreeId] ?? []).some((tab) => tab.id === id)) {
           closeTab(id)
+          noteUserClosedTab(id)
         } else if (
           (state.browserTabsByWorktree[activeWorktreeId] ?? []).some((tab) => tab.id === id)
         ) {

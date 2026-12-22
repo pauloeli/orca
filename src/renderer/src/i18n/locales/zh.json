@@ -36093,7 +36093,21 @@
     "botConversation": "机器人对话",
     "delegatedConversation": "委派智能体的对话",
     "group": "群组",
-    "conversationUnavailable": "此对话已不可用。"
+    "conversationUnavailable": "此对话已不可用。",
+    "stateRunning": "运行中",
+    "stateAttention": "等待批准",
+    "stateWaitingAgent": "等待智能体",
+    "stateFailed": "失败",
+    "stateDone": "已完成",
+    "filter": "筛选对话",
+    "filterAll": "全部",
+    "filterRunning": "运行中",
+    "filterAttention": "需关注",
+    "filterFailed": "失败",
+    "filterEmpty": "没有符合此筛选条件的对话。",
+    "needsYouBelow": "有委派的对话需要你处理",
+    "expandBranch": "展开 {{title}}",
+    "collapseBranch": "折叠 {{title}}"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 发行版“{{distro}}”未运行。",

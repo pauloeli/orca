@@ -31,8 +31,11 @@ import {
 } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { useAllAgentPaneThreads } from '../../activity/threads/use-agent-pane-threads'
 import { useThreadHistory } from './thread-history'
-import { threadRowKey, type SidebarThread as AgentPaneThread } from './thread-record'
+import type { SidebarThread as AgentPaneThread } from './thread-record'
 import { additionalThreads, isFrontThread } from './additional-threads'
+import { isAdditionalRow } from './remembered-thread'
+import { ThreadTreeFilterBar } from './ThreadTreeFilterBar'
+import { useThreadTree, useThreadTreeMemory } from './use-thread-tree'
 import { useRoomTabs } from './use-room-tabs'
 import { useThreadBots } from './use-thread-bots'
 import { useActivityThreadActionBindings } from '../../activity/thread-list/use-activity-thread-action-bindings'
@@ -96,39 +99,35 @@ export default function SidebarThreads({
     [allThreads, storeData, names, t, isBotWorkspace]
   )
   const history = useThreadHistory(common, storeData, isBotWorkspace, allThreads)
-  const { doneThreads } = history
   const { botConversations, delegatedConversations } = useThreadDisplay()
   const roomTabs = useRoomTabs(groups)
+  const memory = useThreadTreeMemory()
+  const treeOptions = useMemo(
+    () => ({
+      bots: botConversations,
+      delegated: delegatedConversations,
+      ownerOf,
+      labels: {
+        home: t('bots.chats.home', 'Home Chat'),
+        newThread: t('threads.untitled', 'New thread'),
+        group: t('threads.group', 'Group')
+      }
+    }),
+    [botConversations, delegatedConversations, ownerOf, t]
+  )
   const additional = useMemo(
     () =>
       additionalThreads(managed, allThreads, storeData, {
-        bots: botConversations,
-        delegated: delegatedConversations,
+        ...treeOptions,
         names,
         groups,
         roomTabs,
-        ownerOf,
-        labels: {
-          home: t('bots.chats.home', 'Home Chat'),
-          newThread: t('threads.untitled', 'New thread'),
-          group: t('threads.group', 'Group')
-        }
+        remembered: memory.rows
       }),
-    [
-      managed,
-      allThreads,
-      storeData,
-      botConversations,
-      delegatedConversations,
-      names,
-      groups,
-      roomTabs,
-      ownerOf,
-      t
-    ]
+    [managed, allThreads, storeData, treeOptions, names, groups, roomTabs, memory.rows]
   )
   // Joined after history so these rows are never saved, completed or reopened from it.
-  const threads = useMemo(() => [...history.threads, ...additional], [history.threads, additional])
+  const tree = useThreadTree(history, additional, memory, storeData, treeOptions, isBotWorkspace)
   const reopen = useRef<AbortController | null>(null)
   const confirm = useConfirmationDialog()
   const { deleting, deleteThread } = useDeleteThread(history, reopen)
@@ -143,7 +142,7 @@ export default function SidebarThreads({
         ) ?? listRef.current?.querySelector<HTMLButtonElement>('[data-thread-target]')
       target?.focus()
     }
-  }, [threads, doneThreads])
+  }, [tree.open, tree.done])
   const launchKey = terminalId && `launch-${terminalId}`
   const selectedAdditional = additional.find((thread) => isFrontThread(thread, front, leaf))
   const selectedKey =
@@ -321,19 +320,24 @@ export default function SidebarThreads({
           </>
         }
       />
-      {!folded && history.ready && (
+      {!folded && <ThreadTreeFilterBar filter={tree.filter} onChange={tree.setFilter} />}
+      {!folded && history.ready && memory.loaded && (
         <ThreadList
           listRef={listRef}
-          closed={history.closed}
-          threads={threads}
-          doneThreads={doneThreads}
+          threads={tree.open}
+          doneThreads={tree.done}
+          emptyLabel={
+            tree.filter === 'all'
+              ? undefined
+              : t('threads.filterEmpty', 'No threads match this filter.')
+          }
           selectedKey={selectedKey}
-          renderRow={(thread) => {
-            const key = threadRowKey(thread)
+          renderRow={(row, listedDone) => {
+            const { item: thread, key } = row
             const record = thread.additional ? undefined : history.records.get(thread.paneKey)
             const groupId = projectGroupIdFromRepoId(thread.worktree.repoId)
             const home = groupId?.startsWith(THREAD_HOME_GROUP_PREFIX)
-            const done = Boolean(record?.done || record?.archived)
+            const done = thread.additional ? listedDone : Boolean(record?.done || record?.archived)
             const action = done
               ? t('threads.reopen', 'Reopen thread')
               : t('threads.markDone', 'Mark as done')
@@ -347,15 +351,26 @@ export default function SidebarThreads({
                 toast.error(t('threads.doneError', 'Could not save the thread status.'))
               }
             }
+            const moveAdditional = isAdditionalRow(thread)
+              ? tree.doneToggle(thread, listedDone)
+              : null
             const card = (
               <ThreadCard
                 key={key}
-                thread={thread}
+                row={row}
+                bot={thread.additional && ownerOf(thread.worktree)?.bot}
                 home={home}
                 selected={selectedKey === key}
                 open={open}
+                toggle={tree.toggle}
                 action={
-                  canToggle ? (
+                  moveAdditional ? (
+                    <ThreadDoneButton
+                      done={done}
+                      label={[action, thread.paneTitle].join(' ')}
+                      onClick={moveAdditional}
+                    />
+                  ) : canToggle ? (
                     <ThreadDoneButton
                       done={done}
                       label={[action, thread.paneTitle].join(' ')}

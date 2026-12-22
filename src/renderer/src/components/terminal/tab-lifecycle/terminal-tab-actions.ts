@@ -23,6 +23,7 @@ import {
   guardRunningTerminalClose,
   shouldConfirmRunningTerminalClose
 } from './running-terminal-close-guard'
+import { noteUserClosedTab } from '@/components/sidebar/threads/thread-tree-memory'
 import { closeLocalTerminalTabState } from './close-local-terminal-tab-state'
 import { runAsAutomaticDeselection } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { hasSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
@@ -136,6 +137,10 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
   if (options?.beforeClose && !options.beforeClose()) {
     options.onCancel?.()
     return
+  }
+
+  if (options.reason === 'user') {
+    noteUserClosedTab(terminalTabId)
   }
 
   const runtimeEnvironmentId = worktreeRoute?.runtimeEnvironmentId ?? null

@@ -4,6 +4,7 @@ import { readBots } from '@/lib/bot-catalog'
 import { BotGroupRoomUnavailableError, openBotGroupRoom } from '@/lib/bot-group-catalog'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
+import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { useAppStore } from '@/store'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
@@ -11,9 +12,8 @@ import { findBotGroupRoom } from '../../../../../shared/bots/bot-group'
 import { findBotByWorkspace } from '../../bots/bot-workspace'
 import { openBotSession } from '../../bots/bot-session-open'
 import { hasFreshAgentTurn } from './additional-threads'
-import type { AdditionalThread, SidebarThread } from './thread-record'
-
-type Row = SidebarThread & { additional: AdditionalThread }
+import { isAdditionalRow, type AdditionalRow } from './remembered-thread'
+import type { SidebarThread } from './thread-record'
 
 function reportUnavailable() {
   toast.error(
@@ -24,13 +24,13 @@ function reportUnavailable() {
 const hasTerminalTab = ({ tab, worktree }: SidebarThread) =>
   Boolean(useAppStore.getState().tabsByWorktree[worktree.id]?.some(({ id }) => id === tab.id))
 
-/** Shows a listed bot or worker conversation where it already is; it never starts or resumes one. */
+/** Shows a listed bot or worker conversation, giving it a tab again if its own is gone. */
 export async function openAdditionalThread(
   thread: SidebarThread,
   selectThread: (thread: SidebarThread) => unknown,
   signal: AbortSignal
 ): Promise<void> {
-  if (!isRow(thread)) {
+  if (!isAdditionalRow(thread)) {
     return
   }
   const { additional, worktree, paneKey } = thread
@@ -56,13 +56,15 @@ export async function openAdditionalThread(
             (!tab.executionHostId || tab.executionHostId === host)
         )
       : hasTerminalTab(thread)
-    if (!open && !running) {
-      reportUnavailable()
-      return
-    }
     const bot = session ? findBotByWorkspace(readBots(), worktree.id, host) : null
     if (bot && session) {
       openBotSession(bot, session, worktree.id)
+    } else if (!open && !running) {
+      if (!session) {
+        reportUnavailable()
+        return
+      }
+      await reopenChat(session, thread, signal)
     } else {
       selectThread(thread)
       if (!session && !hasTerminalTab(thread)) {
@@ -76,9 +78,17 @@ export async function openAdditionalThread(
   }
 }
 
-const isRow = (thread: SidebarThread): thread is Row => thread.additional !== undefined
+function reopenChat(sessionId: string, row: AdditionalRow, signal: AbortSignal): Promise<boolean> {
+  return openAiVaultSessionLazily(
+    {
+      structuredSession: { sessionId, workspaceId: row.worktree.id },
+      executionHostId: row.additional.host
+    },
+    { current: () => !signal.aborted, retry: () => reopenChat(sessionId, row, signal) }
+  )
+}
 
-async function openRoom(roomId: string, { additional }: Row, signal: AbortSignal) {
+async function openRoom(roomId: string, { additional }: AdditionalRow, signal: AbortSignal) {
   const found = findBotGroupRoom(readBotGroupsOnHost(additional.host) ?? [], roomId)
   if (!found) {
     reportUnavailable()

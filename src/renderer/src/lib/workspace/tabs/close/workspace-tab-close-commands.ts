@@ -1,4 +1,5 @@
 import { isListedThreadChat } from './listed-thread-chats'
+import { noteUserClosedTab } from '@/components/sidebar/threads/thread-tree-memory'
 import { editorContentIsReferenced } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -67,6 +68,7 @@ export function createWorkspaceTabCloseCommands({
           return
         }
         if (state.closeUnifiedTab(item.id)) {
+          noteUserClosedTab(item.entityId)
           whenEmptied?.()
         }
       }
@@ -147,6 +149,9 @@ export function createWorkspaceTabCloseCommands({
       }
     } else if (item.contentType === 'simulator' || item.contentType === 'room') {
       closeUnifiedTab(item.id)
+      if (item.contentType === 'room') {
+        noteUserClosedTab(item.entityId)
+      }
     } else {
       // Why: a custom editor frame may still hold edits the dirty check must see.
       runAfterEditorFramesFlush(useAppStore.getState(), [item.entityId], (deferred) => {

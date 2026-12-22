@@ -36074,7 +36074,21 @@
     "botConversation": "봇 대화",
     "delegatedConversation": "위임된 에이전트 대화",
     "group": "그룹",
-    "conversationUnavailable": "이 대화를 더 이상 사용할 수 없습니다."
+    "conversationUnavailable": "이 대화를 더 이상 사용할 수 없습니다.",
+    "stateRunning": "실행 중",
+    "stateAttention": "승인 필요",
+    "stateWaitingAgent": "에이전트 대기 중",
+    "stateFailed": "실패",
+    "stateDone": "완료됨",
+    "filter": "스레드 필터",
+    "filterAll": "전체",
+    "filterRunning": "실행 중",
+    "filterAttention": "주의",
+    "filterFailed": "실패",
+    "filterEmpty": "이 필터와 일치하는 스레드가 없습니다.",
+    "needsYouBelow": "위임된 대화에 응답이 필요합니다",
+    "expandBranch": "{{title}} 펼치기",
+    "collapseBranch": "{{title}} 접기"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 배포판 '{{distro}}'이(가) 실행 중이 아닙니다.",

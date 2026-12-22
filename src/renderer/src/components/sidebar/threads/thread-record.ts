@@ -12,6 +12,7 @@ import {
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
+import type { ThreadTreeState, ThreadTurn } from './thread-tree-state'
 
 export type PendingClose = { revision?: number } & (
   | { kind: 'chat'; tabId?: string }
@@ -38,7 +39,7 @@ export type SavedThread = {
   provider: string | null
   pane: string
 }
-/** A bot's or worker's conversation: listed while open or running, never saved to this history. */
+/** A bot's or worker's conversation: kept in the tree's own memory, never saved to this history. */
 export type AdditionalThread = {
   /** Host, workspace and session; pane keys alone repeat across hosts. */
   key: string
@@ -47,6 +48,8 @@ export type AdditionalThread = {
   owner?: string
   /** It lives in the owner's own folder, so the folder's name adds nothing. */
   ownsWorkspace: boolean
+  /** Its tab is open now. */
+  open: boolean
   roomId?: string
   paneKeys: string[]
 }
@@ -54,6 +57,8 @@ export type SidebarThread = AgentPaneThread & {
   saved?: SavedThread
   untitledChat?: boolean
   additional?: AdditionalThread
+  /** Told from memory: nothing live reports this row. */
+  remembered?: { state: ThreadTreeState; turn: ThreadTurn }
 }
 export const threadRowKey = (thread: SidebarThread) => thread.additional?.key ?? thread.paneKey
 

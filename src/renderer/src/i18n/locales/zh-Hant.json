@@ -36079,7 +36079,21 @@
     "botConversation": "機器人對話",
     "delegatedConversation": "委派代理程式的對話",
     "group": "群組",
-    "conversationUnavailable": "此對話已無法使用。"
+    "conversationUnavailable": "此對話已無法使用。",
+    "stateRunning": "執行中",
+    "stateAttention": "等待核准",
+    "stateWaitingAgent": "等待代理程式",
+    "stateFailed": "失敗",
+    "stateDone": "已完成",
+    "filter": "篩選討論串",
+    "filterAll": "全部",
+    "filterRunning": "執行中",
+    "filterAttention": "需注意",
+    "filterFailed": "失敗",
+    "filterEmpty": "沒有符合此篩選條件的討論串。",
+    "needsYouBelow": "有委派的對話需要你處理",
+    "expandBranch": "展開 {{title}}",
+    "collapseBranch": "收合 {{title}}"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 發行版「{{distro}}」未在執行。",

@@ -36131,7 +36131,21 @@
     "botConversation": "Bot conversation",
     "delegatedConversation": "Delegated agent conversation",
     "group": "Group",
-    "conversationUnavailable": "This conversation is no longer available."
+    "conversationUnavailable": "This conversation is no longer available.",
+    "stateRunning": "Running",
+    "stateAttention": "Needs approval",
+    "stateWaitingAgent": "Waiting for agent",
+    "stateFailed": "Failed",
+    "stateDone": "Completed",
+    "filter": "Filter threads",
+    "filterAll": "All",
+    "filterRunning": "Running",
+    "filterAttention": "Attention",
+    "filterFailed": "Failures",
+    "filterEmpty": "No threads match this filter.",
+    "needsYouBelow": "A delegated conversation needs you",
+    "expandBranch": "Expand {{title}}",
+    "collapseBranch": "Collapse {{title}}"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL distro '{{distro}}' is not running.",

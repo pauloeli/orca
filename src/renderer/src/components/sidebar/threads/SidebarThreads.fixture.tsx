@@ -5,6 +5,13 @@ import { SidebarSectionHeader } from '../SidebarSectionHeader'
 import { ThreadDisplayMenu } from './ThreadDisplayMenu'
 import { NewThreadButton, ThreadDestinationPicker } from './ThreadDestinationPicker'
 import { ThreadList } from './ThreadList'
+import { buildThreadTree, type ThreadTreeInput, type ThreadTreeRow } from './thread-tree'
+import { threadOwnState, type ThreadTreeState } from './thread-tree-state'
+import { ThreadTreeFilterBar } from './ThreadTreeFilterBar'
+import type { SidebarThread } from './thread-record'
+import type { Bot } from '../../../../../shared/bot-types'
+import { mascotAvatar } from '../../../../../shared/bot-avatar'
+import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { ThreadDoneButton, ThreadCard } from './ThreadCard'
 
 const [first, ...rest] = THREADS.filter((thread) => thread.repo)
@@ -35,14 +42,128 @@ const completed = Array.from({ length: 128 }, (_, index) => ({
   unread: false
 }))
 
-function sampleRow(thread: typeof first) {
+type Sample = (typeof THREADS)[number]
+
+const samples = (
+  threads: readonly Sample[],
+  parents: Parameters<typeof buildThreadTree>[1] = {},
+  folded?: string
+) =>
+  buildThreadTree(
+    threads.map((item): ThreadTreeInput<SidebarThread> => ({
+      item,
+      key: item.paneKey,
+      ids: [item.paneKey],
+      state: threadOwnState(item),
+      closed: false,
+      at: item.latestTimestamp
+    })),
+    parents,
+    { filter: 'all', isCollapsed: (key) => key === folded }
+  ).open
+
+const bots: Bot[] = (
+  [
+    ['Assistant', 'A1'],
+    ['Implementer', 'B1'],
+    ['Reviewer', 'D1'],
+    ['Tester', 'E1'],
+    ['Data', 'F1']
+  ] as const
+).map(([name, mascot]) => ({ ...fixtureCos, id: name, name, avatar: mascotAvatar(mascot) }))
+
+function delegated(
+  id: string,
+  title: string,
+  owner: string,
+  state: ThreadTreeState,
+  minutesAgo: number,
+  seconds: number
+): SidebarThread {
+  const at = Date.now() - minutesAgo * 60_000
+  const endedAt = state === 'running' ? undefined : at
+  return {
+    ...home,
+    paneKey: id,
+    paneTitle: title,
+    latestTimestamp: at,
+    remembered: { state, turn: { startedAt: (endedAt ?? Date.now()) - seconds * 1000, endedAt } },
+    additional: {
+      key: id,
+      origin: 'bot',
+      host: 'local',
+      owner,
+      ownsWorkspace: true,
+      open: true,
+      paneKeys: [id]
+    }
+  }
+}
+
+const by = (parent: string, at: number) => ({ parent, at, via: 'handoff' as const })
+
+function treeFixture(folded?: string) {
+  return defineFixture({
+    width: 350,
+    render: () => (
+      <div className="flex h-110 flex-col bg-worktree-sidebar pb-2">
+        <SidebarSectionHeader
+          title="Threads"
+          sectionId="threads"
+          actions={
+            <>
+              <NewThreadButton busy={false} launch={() => {}} />
+              <SamplePicker />
+              <ThreadDisplayMenu />
+            </>
+          }
+        />
+        <ThreadTreeFilterBar filter="all" onChange={() => {}} />
+        <ThreadList
+          threads={samples(
+            [
+              delegated('a', '32. Finished Orca threads stay visible', 'Assistant', 'done', 0, 9),
+              delegated('b', 'Look into the Threads filter', 'Implementer', 'running', 2, 154),
+              delegated('c', 'Authorize the code review', 'Reviewer', 'attention', 1, 20),
+              delegated('d', 'Reproduce the problem', 'Tester', 'done', 3, 72),
+              delegated('e', 'Build the local .dmg', 'Implementer', 'done', 16, 80),
+              delegated('f', 'Compile', 'Implementer', 'running', 17, 80),
+              delegated('g', 'Sign', 'Tester', 'attention', 18, 80),
+              delegated('h', 'Package', 'Tester', 'done', 19, 80),
+              delegated('i', '28. Next step of issue #13', 'Data', 'failed', 43, 5)
+            ],
+            {
+              b: by('a', 3),
+              c: by('b', 1),
+              d: by('a', 2),
+              f: by('e', 3),
+              g: by('e', 2),
+              h: by('g', 1)
+            },
+            folded
+          )}
+          doneThreads={[]}
+          selectedKey="a"
+          renderRow={(row) => sampleRow(row, row.key === 'a')}
+        />
+      </div>
+    )
+  })
+}
+export const tree = treeFixture('e')
+export const treeOpen = treeFixture()
+
+function sampleRow(row: ThreadTreeRow<SidebarThread>, selected: boolean = row.item === home) {
+  const thread = row.item
   const done = thread.paneKey.startsWith('done-')
   return (
     <ThreadCard
       key={thread.paneKey}
-      thread={thread}
+      row={row}
+      bot={thread.additional && bots.find((bot) => bot.name === thread.additional?.owner)}
+      toggle={() => {}}
       home={thread === home}
-      selected={thread === home}
+      selected={selected}
       open={() => {}}
       action={
         <ThreadDoneButton
@@ -73,7 +194,11 @@ export const rows = defineFixture({
           </>
         }
       />
-      <ThreadList threads={[home, first, ...rest]} doneThreads={completed} renderRow={sampleRow} />
+      <ThreadList
+        threads={samples([home, first, ...rest])}
+        doneThreads={samples(completed)}
+        renderRow={(row) => sampleRow(row)}
+      />
     </div>
   )
 })
@@ -86,9 +211,9 @@ function limitedHeight(count: number) {
       <div className="flex h-60 flex-col bg-worktree-sidebar pb-2">
         <SidebarSectionHeader title="Threads" sectionId="threads" actions={null} />
         <ThreadList
-          threads={longList}
-          doneThreads={completed.slice(0, count)}
-          renderRow={sampleRow}
+          threads={samples(longList)}
+          doneThreads={samples(completed.slice(0, count))}
+          renderRow={(row) => sampleRow(row)}
         />
       </div>
     )
@@ -107,9 +232,9 @@ function singleThread(doneCount: number, expand = false) {
       <div className="flex h-60 flex-col bg-worktree-sidebar pb-2">
         <SidebarSectionHeader title="Threads" sectionId="threads" actions={null} />
         <ThreadList
-          threads={[home]}
-          doneThreads={completed.slice(0, doneCount)}
-          renderRow={sampleRow}
+          threads={samples([home])}
+          doneThreads={samples(completed.slice(0, doneCount))}
+          renderRow={(row) => sampleRow(row)}
         />
       </div>
     )
@@ -167,7 +292,7 @@ export const threadMenu = defineFixture({
   render: () => (
     <div className="h-48 bg-worktree-sidebar p-2">
       <ThreadMenu done={false} action="Mark as done" onToggle={() => {}} onDelete={() => {}}>
-        {sampleRow(first)}
+        {samples([first]).map((row) => sampleRow(row))}
       </ThreadMenu>
     </div>
   )

@@ -37419,7 +37419,21 @@
     "botConversation": "Беседа бота",
     "delegatedConversation": "Беседа делегированного агента",
     "group": "Группа",
-    "conversationUnavailable": "Эта беседа больше недоступна."
+    "conversationUnavailable": "Эта беседа больше недоступна.",
+    "stateRunning": "Выполняется",
+    "stateAttention": "Нужно одобрение",
+    "stateWaitingAgent": "Ожидает агента",
+    "stateFailed": "Ошибка",
+    "stateDone": "Завершено",
+    "filter": "Фильтр обсуждений",
+    "filterAll": "Все",
+    "filterRunning": "Выполняются",
+    "filterAttention": "Внимание",
+    "filterFailed": "Ошибки",
+    "filterEmpty": "Нет обсуждений, подходящих под этот фильтр.",
+    "needsYouBelow": "Делегированный чат ждёт вас",
+    "expandBranch": "Развернуть «{{title}}»",
+    "collapseBranch": "Свернуть «{{title}}»"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "Дистрибутив WSL «{{distro}}» не запущен.",

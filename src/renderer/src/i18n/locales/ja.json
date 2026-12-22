@@ -36079,7 +36079,21 @@
     "botConversation": "ボットの会話",
     "delegatedConversation": "委任された Agent の会話",
     "group": "グループ",
-    "conversationUnavailable": "この会話は利用できなくなりました。"
+    "conversationUnavailable": "この会話は利用できなくなりました。",
+    "stateRunning": "実行中",
+    "stateAttention": "承認待ち",
+    "stateWaitingAgent": "エージェント待ち",
+    "stateFailed": "失敗",
+    "stateDone": "完了",
+    "filter": "スレッドを絞り込む",
+    "filterAll": "すべて",
+    "filterRunning": "実行中",
+    "filterAttention": "要対応",
+    "filterFailed": "失敗",
+    "filterEmpty": "このフィルターに一致するスレッドはありません。",
+    "needsYouBelow": "委任した会話が対応を待っています",
+    "expandBranch": "{{title}} を展開",
+    "collapseBranch": "{{title}} を折りたたむ"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL ディストリビューション '{{distro}}' は実行されていません。",

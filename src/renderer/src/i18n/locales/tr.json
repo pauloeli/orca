@@ -36093,7 +36093,21 @@
     "botConversation": "Bot konuşması",
     "delegatedConversation": "Yetkilendirilen ajan konuşması",
     "group": "Grup",
-    "conversationUnavailable": "Bu konuşma artık kullanılamıyor."
+    "conversationUnavailable": "Bu konuşma artık kullanılamıyor.",
+    "stateRunning": "Çalışıyor",
+    "stateAttention": "Onay gerekiyor",
+    "stateWaitingAgent": "Ajan bekleniyor",
+    "stateFailed": "Başarısız",
+    "stateDone": "Tamamlandı",
+    "filter": "İleti dizilerini filtrele",
+    "filterAll": "Tümü",
+    "filterRunning": "Çalışan",
+    "filterAttention": "Dikkat",
+    "filterFailed": "Hatalar",
+    "filterEmpty": "Bu filtreyle eşleşen ileti dizisi yok.",
+    "needsYouBelow": "Devredilen bir sohbet sizi bekliyor",
+    "expandBranch": "{{title}} öğesini genişlet",
+    "collapseBranch": "{{title}} öğesini daralt"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL dağıtımı '{{distro}}' çalışmıyor.",

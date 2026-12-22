@@ -36756,7 +36756,21 @@
     "botConversation": "Conversación de bot",
     "delegatedConversation": "Conversación de agente delegado",
     "group": "Grupo",
-    "conversationUnavailable": "Esta conversación ya no está disponible."
+    "conversationUnavailable": "Esta conversación ya no está disponible.",
+    "stateRunning": "En ejecución",
+    "stateAttention": "Requiere aprobación",
+    "stateWaitingAgent": "Esperando al agente",
+    "stateFailed": "Error",
+    "stateDone": "Completada",
+    "filter": "Filtrar hilos",
+    "filterAll": "Todos",
+    "filterRunning": "En ejecución",
+    "filterAttention": "Atención",
+    "filterFailed": "Errores",
+    "filterEmpty": "Ningún hilo coincide con este filtro.",
+    "needsYouBelow": "Una conversación delegada te necesita",
+    "expandBranch": "Expandir {{title}}",
+    "collapseBranch": "Contraer {{title}}"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "La distribución de WSL '{{distro}}' no se está ejecutando.",

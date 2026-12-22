@@ -36090,7 +36090,21 @@
     "botConversation": "Bot-Unterhaltung",
     "delegatedConversation": "Unterhaltung eines delegierten Agenten",
     "group": "Gruppe",
-    "conversationUnavailable": "Diese Unterhaltung ist nicht mehr verfügbar."
+    "conversationUnavailable": "Diese Unterhaltung ist nicht mehr verfügbar.",
+    "stateRunning": "Läuft",
+    "stateAttention": "Genehmigung nötig",
+    "stateWaitingAgent": "Wartet auf Agent",
+    "stateFailed": "Fehlgeschlagen",
+    "stateDone": "Abgeschlossen",
+    "filter": "Threads filtern",
+    "filterAll": "Alle",
+    "filterRunning": "Laufend",
+    "filterAttention": "Achtung",
+    "filterFailed": "Fehler",
+    "filterEmpty": "Keine Threads entsprechen diesem Filter.",
+    "needsYouBelow": "Eine delegierte Unterhaltung braucht dich",
+    "expandBranch": "{{title}} ausklappen",
+    "collapseBranch": "{{title}} einklappen"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL-Distribution '{{distro}}' läuft nicht.",

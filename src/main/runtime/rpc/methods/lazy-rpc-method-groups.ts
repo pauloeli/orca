@@ -264,6 +264,13 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     ['agentActivity.'],
     async () => (await import('./workspaces/agent-activity-methods')).AGENT_ACTIVITY_METHODS
   ),
+  group(['threads.'], async () => {
+    const [{ THREAD_DELEGATION_METHODS }] = await Promise.all([
+      import('./thread-delegations'),
+      loadOrchestrationDbClass()
+    ])
+    return THREAD_DELEGATION_METHODS
+  }),
   group(
     ['window.'],
     async () => (await import('./window-ownership/window-ownership')).WINDOW_OWNERSHIP_METHODS

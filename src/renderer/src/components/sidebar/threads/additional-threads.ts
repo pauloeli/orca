@@ -22,6 +22,12 @@ import {
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { SidebarThread } from './thread-record'
+import {
+  tablessThread,
+  withRememberedState,
+  type AdditionalRow,
+  type RememberedThread
+} from './remembered-thread'
 import type { RoomTab } from './use-room-tabs'
 
 export type ClassifiedThread = { thread: SidebarThread; origin: 'bot' | 'delegated' }
@@ -38,12 +44,14 @@ export type AdditionalThreadOptions = {
     workspace: Worktree
   ) => { bot: Pick<Bot, 'name' | 'chatSessionId'>; home: boolean } | null
   labels: { home: string; newThread: string; group: string }
+  /** Rows listed before; they stay once their tab closes on its own. */
+  remembered?: ReadonlyMap<string, RememberedThread>
 }
 
 const hostOf = (thread: AgentPaneThread) =>
   getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined)
 
-function identity(host: ExecutionHostId, workspace: string, paneKey: string) {
+export function additionalThreadKey(host: ExecutionHostId, workspace: string, paneKey: string) {
   return JSON.stringify([host, workspace, paneKey])
 }
 
@@ -55,16 +63,17 @@ function isListed(store: Store, workspace: string, host: ExecutionHostId) {
   return known && !known.isArchived ? known : null
 }
 
-/** Rows for open or running bot and worker chats. They point at live sessions and are never saved. */
+/** Rows for bot and worker chats that are open, running, or were listed before. */
 export function additionalThreads(
   classified: readonly ClassifiedThread[],
   allThreads: readonly AgentPaneThread[],
   store: Store,
   options: AdditionalThreadOptions
-): SidebarThread[] {
+): AdditionalRow[] {
   const owners = getTerminalTabOwners(store.tabsByWorktree)
   const openChats = Map.groupBy(store.structuredTabs, (tab) => tab.entityId)
-  const rows = new Map<string, SidebarThread>()
+  const { remembered } = options
+  const rows = new Map<string, AdditionalRow>()
   for (const { thread, origin } of classified) {
     if (!(origin === 'bot' ? options.bots : options.delegated)) {
       continue
@@ -83,17 +92,18 @@ export function additionalThreads(
           return chat.worktreeId === worktree.id && (!owner || owner === host)
         })
       : owners.get(tab.id) === worktree.id
+    const key = additionalThreadKey(host, worktree.id, paneKey)
     // A remote terminal's tab only arrives once its workspace opens here; a local one always has it.
-    if (!open && !(running && (session || host !== LOCAL_EXECUTION_HOST_ID))) {
+    const runs = running && (session || host !== LOCAL_EXECUTION_HOST_ID)
+    if (!open && !runs && !remembered?.has(key)) {
       continue
     }
-    const key = identity(host, worktree.id, paneKey)
     if (rows.has(key)) {
       continue
     }
     const owner = options.ownerOf(worktree)
     const isHomeChat = Boolean(owner?.home && session && owner.bot.chatSessionId === session)
-    rows.set(key, {
+    const row = {
       ...thread,
       ...(isHomeChat && { paneTitle: options.labels.home }),
       untitledChat: false,
@@ -103,13 +113,26 @@ export function additionalThreads(
         host,
         owner: owner?.bot.name,
         ownsWorkspace: owner?.home ?? false,
+        open: Boolean(open),
         paneKeys: [paneKey]
       }
-    })
+    }
+    rows.set(key, withRememberedState(row, remembered?.get(key)))
   }
   if (options.bots) {
     for (const room of groupRooms(allThreads, store, options)) {
       rows.set(room.additional.key, room)
+    }
+  }
+  for (const [key, saved] of remembered ?? []) {
+    const { origin, host, roomId } = saved.additional
+    // A group that is gone has nothing left to open.
+    if (rows.has(key) || roomId || !(origin === 'bot' ? options.bots : options.delegated)) {
+      continue
+    }
+    const worktree = isListed(store, saved.workspace, host)
+    if (worktree) {
+      rows.set(key, tablessThread(saved, worktree, store.repos))
     }
   }
   return [...rows.values()]
@@ -148,7 +171,7 @@ function urgency({ currentAgentState: state }: AgentPaneThread) {
 function groupRooms(
   allThreads: readonly AgentPaneThread[],
   store: Store,
-  { groups, roomTabs, labels }: AdditionalThreadOptions
+  { groups, roomTabs, labels, remembered }: AdditionalThreadOptions
 ) {
   const threads = new Map(allThreads.map((thread) => [thread.paneKey, thread]))
   return groups.flatMap((group) => {
@@ -168,7 +191,13 @@ function groupRooms(
         .flatMap(({ sessionId }) => threads.get(chatPaneKey(sessionId)) ?? [])
         .filter((member) => hostOf(member) === host)
         .sort((a, b) => urgency(b) - urgency(a) || b.latestTimestamp - a.latestTimestamp)
-      if (!roomTab && !members.some((member) => isRunningActivityState(member.currentAgentState))) {
+      const paneKey = `room:${room.id}`
+      const key = additionalThreadKey(host, worktree.id, paneKey)
+      if (
+        !roomTab &&
+        !remembered?.has(key) &&
+        !members.some((member) => isRunningActivityState(member.currentAgentState))
+      ) {
         return []
       }
       const [lead] = members
@@ -177,8 +206,7 @@ function groupRooms(
         ? group.name
         : (group.threads?.find((thread) => thread.id === room.id)?.title ?? labels.newThread)
       const createdAt = roomTab?.createdAt ?? room.createdAt
-      const paneKey = `room:${room.id}`
-      return {
+      const row = {
         paneKey,
         paneTitle: title,
         worktree,
@@ -205,15 +233,17 @@ function groupRooms(
         events: lead?.events ?? [],
         unread: members.some((member) => member.unread),
         additional: {
-          key: identity(host, worktree.id, paneKey),
+          key,
           origin: 'bot' as const,
           host,
           owner: isMain ? labels.group : group.name,
           ownsWorkspace: true,
+          open: Boolean(roomTab),
           roomId: room.id,
           paneKeys: members.map((member) => member.paneKey)
         }
       }
+      return withRememberedState(row, remembered?.get(key))
     })
   })
 }

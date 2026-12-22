@@ -2,15 +2,14 @@ import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 // `bots.chats`: a bot's chats that mail can reach, newest first, so a bot can pick one by title and
 // last ask and send it `--chat <id>`.
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
-import { botChatOriginForTeammate, botChatOriginOf } from '../../../../shared/bots/bot-chat-origin'
+import { botChatOriginOf, withTeammateOrigin } from '../../../../shared/bots/bot-chat-origin'
 import { botHomeRoots, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { BotChatOpen, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
-import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '../../../../shared/bots/bot-chat-row'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
 import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -20,6 +19,7 @@ import {
   isOrcaSessionId
 } from '../../../../shared/agent-session/identity/orca-session-address'
 import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { withDelegatedBy } from '../../orchestration/chat-delegations/chat-delegation-read'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
   clearedInto,
@@ -82,10 +82,8 @@ const BOT_CHATS_METHOD = defineMethod({
     return {
       bot: bot.name,
       chats: teammate
-        ? chats.map((chat) =>
-            chat.origin ? { ...chat, origin: botChatOriginForTeammate(chat.origin) } : chat
-          )
-        : chats
+        ? chats.map(withTeammateOrigin)
+        : withDelegatedBy(chats, runtime.getOrchestrationDb(), readAgentSessionRecordStore())
     }
   }
 })
