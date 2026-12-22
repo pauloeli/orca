@@ -168,7 +168,8 @@ function sampleRow(row: ThreadTreeRow<SidebarThread>, selected: boolean = row.it
       action={
         <ThreadDoneButton
           done={done}
-          label={done ? 'Reopen thread' : 'Mark as done'}
+          label={done ? 'Reopen thread' : 'Move to Done'}
+          title={thread.paneTitle}
           onClick={() => {}}
         />
       }
@@ -294,7 +295,7 @@ export const threadMenu = defineFixture({
       <ThreadMenu
         unread={false}
         done={false}
-        action="Mark as done"
+        action="Move to Done"
         onToggle={() => {}}
         onDelete={() => {}}
       >

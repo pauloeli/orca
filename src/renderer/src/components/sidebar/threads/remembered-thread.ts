@@ -3,7 +3,8 @@ import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/c
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import type { AdditionalThread, SidebarThread } from './thread-record'
+import type { AdditionalThread } from './additional-thread'
+import type { SidebarThread } from './thread-record'
 import {
   isPendingThread,
   threadOwnState,

@@ -34,30 +34,34 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 export function ThreadDoneButton({
   done,
   label,
+  title,
   onClick
 }: {
   done: boolean
   label: string
+  title: string
   onClick: React.MouseEventHandler<HTMLButtonElement>
 }) {
   const Icon = done ? RotateCcw : Check
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost-muted"
-          size="icon-xs"
-          aria-label={label}
-          className="pointer-events-auto -my-0.5 hidden group-hover/thread:inline-flex group-has-focus-visible/thread:inline-flex pointer-coarse:inline-flex"
-          onClick={onClick}
-        >
-          <Icon className="size-3.5" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="right" className="max-w-64 wrap-anywhere" sideOffset={6}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
+    // Not display:none, which would drop focus as Tab leaves the row.
+    <span className="absolute -my-0.5 flex opacity-0 group-hover/thread:pointer-events-auto group-hover/thread:static group-hover/thread:opacity-100 group-has-focus-visible/thread:pointer-events-auto group-has-focus-visible/thread:static group-has-focus-visible/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:opacity-100">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost-muted"
+            size="icon-xs"
+            aria-label={title ? `${label}: ${title}` : label}
+            onClick={onClick}
+          >
+            <Icon className="size-3.5" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="right" sideOffset={6}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+    </span>
   )
 }
 
@@ -107,6 +111,13 @@ export const ThreadCard = memo(function ThreadCard({
     .filter(Boolean)
     .join(' · ')
   const status = threadStatusLabel(thread, state, t)
+  // Beside the Done section, "Completed" alone could be read as a thread already moved there.
+  const spokenStatus =
+    state === 'done' && !thread.saved
+      ? row.unread
+        ? t('threads.finishedUnread', 'Agent finished · Unread')
+        : t('threads.finished', 'Agent finished')
+      : [row.unread && t('threads.unread', 'Unread'), status].filter(Boolean).join(', ')
   const kind =
     additional &&
     (additional.origin === 'bot'
@@ -143,8 +154,7 @@ export const ThreadCard = memo(function ThreadCard({
                 kind,
                 agent,
                 location,
-                row.unread && t('threads.unread', 'Unread'),
-                status,
+                spokenStatus,
                 row.unreadHidden > 0 && unreadBelow,
                 row.needsYouBelow &&
                   t('threads.needsYouBelow', 'A delegated conversation needs you')
@@ -181,7 +191,7 @@ export const ThreadCard = memo(function ThreadCard({
                 </span>
                 <span className="inline-flex items-center gap-1.5 text-muted-foreground">
                   {state !== 'neutral' && <ThreadStateIcon state={state} />}
-                  {status}
+                  {spokenStatus}
                 </span>
               </div>
             </div>

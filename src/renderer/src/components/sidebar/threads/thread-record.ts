@@ -9,9 +9,11 @@ import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
+import type { AdditionalThread } from './additional-thread'
 import type { RememberedState } from './thread-tree-state'
 
 export type PendingClose = { revision?: number } & (
@@ -38,22 +40,6 @@ export type SavedThread = {
   cwd?: string
   provider: string | null
   pane: string
-}
-/** A bot's or worker's conversation: kept in the tree's own memory, never saved to this history. */
-export type AdditionalThread = {
-  /** Host, workspace and session; pane keys alone repeat across hosts. */
-  key: string
-  origin: 'bot' | 'delegated'
-  host: ExecutionHostId
-  owner?: string
-  /** It lives in the owner's own folder, so the folder's name adds nothing. */
-  ownsWorkspace: boolean
-  /** Its tab is open now. */
-  open: boolean
-  roomId?: string
-  /** A bot's Home chat, whose tab never closes. */
-  home?: boolean
-  paneKeys: string[]
 }
 export type SidebarThread = AgentPaneThread & {
   saved?: SavedThread
@@ -119,7 +105,12 @@ export function describe(
     cwd: entry?.providerSession?.cwd,
     pane,
     title: thread.paneTitle,
-    turn: entry?.turnStartedAt ?? (entry?.state === 'working' ? entry.stateStartedAt : undefined),
+    turn:
+      entry?.turnStartedAt ??
+      // A conversation command or background child work keeps the row working without a request turn.
+      (entry?.state === 'working' && !entry.commandOnly && !isAgentStatusHeldOpenByChildWork(entry)
+        ? entry.stateStartedAt
+        : undefined),
     protectedFromCompletion: Boolean(
       thread.currentAgentState ||
       thread.unread ||

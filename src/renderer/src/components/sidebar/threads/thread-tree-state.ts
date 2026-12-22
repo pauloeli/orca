@@ -15,7 +15,7 @@ export type ThreadTreeState =
 export type ThreadTurn = {
   startedAt?: number
   endedAt?: number
-  /** Nobody asked for it: Orca's own mail woke the agent, or only its background work goes on. */
+  /** No request: Orca's own mail woke the agent, a command such as /compact runs, or only background work goes on. */
   unasked?: true
 }
 
@@ -76,6 +76,7 @@ export function threadTurn(thread: SidebarThread): ThreadTurn {
   }
   const working = threadOwnState(thread) === 'running'
   const unasked =
+    entry.commandOnly ||
     isOrcaWrittenPrompt(entry.prompt) ||
     (working && entry.mainAgent !== undefined && entry.mainAgent.state !== 'working')
   return {

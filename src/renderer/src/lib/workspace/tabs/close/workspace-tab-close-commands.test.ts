@@ -281,7 +281,7 @@ describe('closing a busy agent chat tab', () => {
     } as unknown as Parameters<typeof registerThreadChats>[0])
     useAppStore.setState({
       activeOrcaProfileId: null,
-      settings: { ...getDefaultSettings('/home'), experimentalThreadsView: true }
+      settings: { ...getDefaultSettings('/home'), showThreadsSection: true }
     })
     const closed = vi.fn()
     closeThreadTab(threadOf(normalChatTab), closed)

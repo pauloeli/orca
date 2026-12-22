@@ -49,8 +49,8 @@ export function ThreadRow({
   const action = done
     ? t('threads.reopen', 'Reopen thread')
     : row.openBelow
-      ? t('threads.markDoneBelow', 'Mark as done with its child threads')
-      : t('threads.markDone', 'Mark as done')
+      ? t('threads.moveToDoneBelow', 'Move to Done with its child threads')
+      : t('threads.moveToDone', 'Move to Done')
   const editable = Boolean(record && history.canEdit(record.key) && deleting !== record.key)
   const canToggle =
     isAdditionalRow(thread) ||
@@ -92,7 +92,8 @@ export function ThreadRow({
           canToggle && (
             <ThreadDoneButton
               done={done}
-              label={[action, thread.paneTitle].join(' ')}
+              label={action}
+              title={thread.paneTitle.trim()}
               onClick={(event) => {
                 if (event.detail === 0 && document.activeElement === event.currentTarget) {
                   focusAfterMove.current = event.currentTarget

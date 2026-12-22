@@ -113,7 +113,7 @@ export function createWorkspaceTabCloseCommands({
               const current = useAppStore.getState()
               if (
                 !opts?.confirmListedThread &&
-                current.settings?.experimentalThreadsView &&
+                current.settings?.showThreadsSection === true &&
                 isListedThreadChat(
                   current.activeOrcaProfileId,
                   chat,

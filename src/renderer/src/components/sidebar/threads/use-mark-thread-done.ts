@@ -70,11 +70,11 @@ export function useMarkThreadDone(history: History, tree: Tree) {
         return closes
       }
       const isConfirmed = await confirm({
-        title: t('threads.doneBelowTitle', 'Mark “{{title}}” and its child threads as done?', {
+        title: t('threads.doneBelowTitle', 'Move “{{title}}” and its child threads to Done?', {
           title: top.paneTitle
         }),
         description: describeCloses(asking.map(({ tab }) => tab)),
-        confirmLabel: t('threads.markDone', 'Mark as done'),
+        confirmLabel: t('threads.moveToDone', 'Move to Done'),
         confirmVariant: 'destructive'
       })
       if (!isConfirmed) {

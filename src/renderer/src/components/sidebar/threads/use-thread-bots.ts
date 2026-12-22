@@ -28,6 +28,7 @@ export function useThreadBots() {
       'crossStoreLineageByStoreKey',
       'ownLineageInstallationId',
       'removedRuntimeEnvironmentIds',
+      'pendingSidebarParents',
       'workspaceLineageByChildKey',
       'folderWorkspaces'
     ],
@@ -60,11 +61,10 @@ export function useThreadBots() {
       if (placed) {
         return placed
       }
-      const stamp = matchOwner?.(workspace)
-      const bot = stamp && bots.find((b) => b.id === stamp.botId && b.hostId === stamp.hostId)
-      return bot ? { bot, home: false } : null
+      const owner = matchOwner?.(workspace)
+      return owner ? { bot: owner.bot, home: false } : null
     },
-    [placedBot, matchOwner, bots]
+    [placedBot, matchOwner]
   )
   return { groups, isBotWorkspace, ownerOf }
 }

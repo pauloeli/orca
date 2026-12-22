@@ -168,7 +168,7 @@ export function threadTreeMemory(profile: string | null): ThreadTreeMemoryStore 
 /** The user closed this tab, so its chat may leave the tree for Done; Orca's own closes never call this. */
 export function noteUserClosedTab(content: string): void {
   const { activeOrcaProfileId, settings } = useAppStore.getState()
-  if (settings?.experimentalThreadsView) {
+  if (settings?.showThreadsSection === true) {
     threadTreeMemory(activeOrcaProfileId).close(content)
   }
 }

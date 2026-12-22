@@ -26,6 +26,7 @@ describe('a chat marked done', () => {
     expect(done()).toBe(true)
     expect(done({ stateStartedAt: 50 })).toBe(true)
     expect(done({ stateStartedAt: 150, prompt: MAIL })).toBe(true)
+    expect(done({ stateStartedAt: 150, commandOnly: true })).toBe(true)
     expect(done({ stateStartedAt: 150, mainAgent: { state: 'done', stateStartedAt: 140 } })).toBe(
       true
     )
