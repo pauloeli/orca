@@ -96,6 +96,7 @@ import { CLIENT_UI_METHODS } from './client-state/client-ui'
 import { WINDOW_OWNERSHIP_METHODS } from './window-ownership/window-ownership'
 import { AGENT_LAUNCH_METHODS } from './agent-launch/agent-launch'
 import { THREAD_DELEGATION_METHODS } from './thread-delegations'
+import { THREAD_SEARCH_METHODS } from './thread-search'
 import { NATIVE_CHAT_METHODS } from './native-chat/native-chat'
 
 const CORE_RPC_METHODS = [
@@ -129,6 +130,7 @@ const CORE_RPC_METHODS = [
   ...STRUCTURED_AGENT_SESSION_METHODS,
   ...AGENT_ACTIVITY_METHODS,
   ...THREAD_DELEGATION_METHODS,
+  ...THREAD_SEARCH_METHODS,
   ...AGENT_LAUNCH_METHODS
 ] as const
 

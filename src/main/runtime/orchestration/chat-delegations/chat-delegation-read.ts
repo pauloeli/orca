@@ -16,7 +16,7 @@ import type { OrchestrationDb } from '../db/orchestration-db'
 import { listChatDelegations } from './chat-delegation-store'
 
 /** A chat's /clear root, whichever of its sessions or its pane key names it; a terminal's own pane key. */
-function chatRootResolver(store: AgentSessionRecordReader | null): (id: string) => string {
+export function chatRootResolver(store: AgentSessionRecordReader | null): (id: string) => string {
   const root = createChatOrcaSessionIdResolver(store)
   return (id) => root(chatPaneKeySessionId(id) ?? id)
 }

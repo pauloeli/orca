@@ -1,15 +1,20 @@
 import type { ThreadDelegations } from '../../../../../shared/threads/chat-delegation'
+import { mergeHeldOrder } from '../worktree-list/listing/held-order'
 import type { ThreadTreeState } from './thread-tree-state'
 
-export type ThreadTreeFilter = 'all' | 'running' | 'attention' | 'failed'
+export type ThreadTreeFilter = 'all' | 'unread' | 'running' | 'attention' | 'failed'
 
 export type ThreadTreeInput<T> = {
   key: string
   /** What delegations name this row by: its chats' session ids, or its terminal's pane key. */
   ids: readonly string[]
   state: ThreadTreeState
-  /** Belongs under Done, unless something below it is still listed. */
+  /** The user marked it done, so it is under Done whatever it or a chat below it does. */
   closed: boolean
+  /** Known only for handing work to another row: listed while one of those is. */
+  onlyParent?: boolean
+  /** Its agent stopped since the user last read it. */
+  unread?: boolean
   at: number
   item: T
 }
@@ -29,12 +34,17 @@ export type ThreadTreeRow<T> = {
   leads?: ThreadTreeState
   hasChildren: boolean
   collapsed: boolean
-  /** States of every chat below, whatever the filter hides. */
+  /** States of every chat below in the same list, whatever the filter hides. */
   counts: ThreadTreeCounts
   /** A chat below waits on the user. */
   needsYouBelow: boolean
+  unread: boolean
+  /** Unread chats a folded branch hides from this list. */
+  unreadHidden: number
   /** Starts a group: a rule separates it from the one above. */
   startsGroup: boolean
+  /** It is a result itself, not only the way to one. */
+  matched: boolean
 }
 
 type Node<T> = ThreadTreeInput<T> & {
@@ -94,10 +104,13 @@ function link<T>(inputs: readonly ThreadTreeInput<T>[], parents: ThreadDelegatio
   return nodes
 }
 
-function settle<T>(node: Node<T>): void {
+function settle<T>(node: Node<T>, listed: ReadonlySet<Node<T>>): void {
   for (const child of node.children) {
-    settle(child)
+    settle(child, listed)
     node.latest = Math.max(node.latest, child.latest)
+    if (listed.has(child) !== listed.has(node)) {
+      continue
+    }
     for (const [state, count] of Object.entries(child.counts)) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ThreadTreeCounts keys are ThreadTreeState.
       const key = state as ThreadTreeState
@@ -114,35 +127,90 @@ function settle<T>(node: Node<T>): void {
   node.children.sort((a, b) => b.delegatedAt - a.delegatedAt || b.at - a.at)
 }
 
-function matches(state: ThreadTreeState, filter: ThreadTreeFilter) {
-  return filter === 'all' || state === filter
+/** Siblings as they stood in `held`, with new ones where their own order puts them. */
+function hold<T>(siblings: Node<T>[], held: ReadonlyMap<string, number>): void {
+  const known = siblings
+    .filter((node) => held.has(node.key))
+    .sort((a, b) => (held.get(a.key) ?? 0) - (held.get(b.key) ?? 0))
+  const keys = mergeHeldOrder(
+    known.map((node) => node.key),
+    siblings.map((node) => node.key)
+  )
+  const rank = new Map(keys.map((key, index) => [key, index]))
+  siblings.sort((a, b) => (rank.get(a.key) ?? 0) - (rank.get(b.key) ?? 0))
 }
 
 /** Rows top to bottom: principal chats by the newest activity in their tree, delegated ones by when they were last handed work. */
 export function buildThreadTree<T>(
   inputs: readonly ThreadTreeInput<T>[],
   parents: ThreadDelegations['parents'],
-  { filter, isCollapsed }: { filter: ThreadTreeFilter; isCollapsed: (key: string) => boolean }
-): { open: ThreadTreeRow<T>[]; done: ThreadTreeRow<T>[] } {
+  {
+    filter,
+    isCollapsed,
+    isFound = () => true,
+    kept,
+    held
+  }: {
+    filter: ThreadTreeFilter
+    isCollapsed: (key: string) => boolean
+    /** Whether a search finds this row by itself. */
+    isFound?: (key: string) => boolean
+    /** The chat being read, which stays under the unread filter once read. */
+    kept?: string
+    /** Every key in the order to keep, instead of sorting again. */
+    held?: readonly string[]
+  }
+): {
+  open: ThreadTreeRow<T>[]
+  done: ThreadTreeRow<T>[]
+  matches: number
+  /** Unread chats in both lists, whatever the filter or search hides; the second only in Done. */
+  unread: number
+  unreadDone: number
+  /** Results under Done, folded away or not. */
+  matchesDone: number
+  /** Every key, top to bottom, to pass back as `held`. */
+  order: string[]
+} {
   const nodes = link(inputs, parents)
   const roots = nodes.filter((node) => !node.parent)
-  roots.forEach(settle)
-  roots.sort((a, b) => b.latest - a.latest)
-
   const listed = new Set<Node<T>>()
-  const shown = new Set<Node<T>>()
   const place = (node: Node<T>): void => {
     node.children.forEach(place)
-    if (!node.closed || node.children.some((child) => listed.has(child))) {
+    if (!node.closed && (!node.onlyParent || node.children.some((child) => listed.has(child)))) {
       listed.add(node)
     }
   }
   roots.forEach(place)
+  roots.forEach((root) => settle(root, listed))
+  roots.sort((a, b) => b.latest - a.latest)
+  const order: string[] = []
+  const ranks = held && new Map(held.map((key, index) => [key, index]))
+  const arrange = (siblings: Node<T>[]): void => {
+    if (ranks) {
+      hold(siblings, ranks)
+    }
+    for (const node of siblings) {
+      order.push(node.key)
+      arrange(node.children)
+    }
+  }
+  arrange(roots)
+  const placeOf = new Map(order.map((key, index) => [key, index]))
+
+  const shown = new Set<Node<T>>()
+  const matched = new Set<Node<T>>()
   const reveal = (node: Node<T>): void => {
     node.children.forEach(reveal)
     const list = listed.has(node)
+    const fits =
+      filter === 'all' ||
+      (filter === 'unread' ? node.unread || node.key === kept : node.shownState === filter)
+    if (fits && isFound(node.key)) {
+      matched.add(node)
+    }
     if (
-      matches(node.shownState, filter) ||
+      matched.has(node) ||
       node.children.some((child) => shown.has(child) && listed.has(child) === list)
     ) {
       shown.add(node)
@@ -154,6 +222,10 @@ export function buildThreadTree<T>(
     const rows: ThreadTreeRow<T>[] = []
     const tops: Node<T>[] = []
     const inList = (node: Node<T>) => listed.has(node) === open && shown.has(node)
+    const unreadUnder = (node: Node<T>): number =>
+      node.children
+        .filter((child) => listed.has(child) === open)
+        .reduce((sum, child) => sum + Number(child.unread === true) + unreadUnder(child), 0)
     const walk = (node: Node<T>, guides: readonly ThreadTreeGuide[]) => {
       const children = node.children.filter(inList)
       const collapsed = children.length > 0 && isCollapsed(node.key)
@@ -168,7 +240,10 @@ export function buildThreadTree<T>(
         collapsed,
         counts: node.counts,
         needsYouBelow: (node.counts.attention ?? 0) > 0,
-        startsGroup: guides.length === 0 && rows.length > 0
+        unread: node.unread === true,
+        unreadHidden: collapsed ? unreadUnder(node) : 0,
+        startsGroup: guides.length === 0 && rows.length > 0,
+        matched: matched.has(node)
       })
       if (collapsed) {
         return
@@ -181,15 +256,24 @@ export function buildThreadTree<T>(
         ])
       )
     }
-    // A closed chat whose parent stays in the other list starts its own tree here.
+    // A chat whose parent is in the other list starts its own tree here.
     for (const node of nodes) {
       if (inList(node) && !(node.parent && listed.has(node.parent) === open)) {
         tops.push(node)
       }
     }
-    tops.sort((a, b) => b.latest - a.latest)
+    tops.sort((a, b) => (placeOf.get(a.key) ?? 0) - (placeOf.get(b.key) ?? 0))
     tops.forEach((node) => walk(node, []))
     return rows
   }
-  return { open: rowsOf(true), done: rowsOf(false) }
+  const unread = nodes.filter((node) => node.unread)
+  return {
+    open: rowsOf(true),
+    done: rowsOf(false),
+    matches: matched.size,
+    unread: unread.length,
+    unreadDone: unread.filter((node) => !listed.has(node)).length,
+    matchesDone: [...matched].filter((node) => !listed.has(node)).length,
+    order
+  }
 }

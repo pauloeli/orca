@@ -12,7 +12,7 @@ import {
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
-import type { ThreadTreeState, ThreadTurn } from './thread-tree-state'
+import type { RememberedState } from './thread-tree-state'
 
 export type PendingClose = { revision?: number } & (
   | { kind: 'chat'; tabId?: string }
@@ -51,6 +51,8 @@ export type AdditionalThread = {
   /** Its tab is open now. */
   open: boolean
   roomId?: string
+  /** A bot's Home chat, whose tab never closes. */
+  home?: boolean
   paneKeys: string[]
 }
 export type SidebarThread = AgentPaneThread & {
@@ -58,7 +60,7 @@ export type SidebarThread = AgentPaneThread & {
   untitledChat?: boolean
   additional?: AdditionalThread
   /** Told from memory: nothing live reports this row. */
-  remembered?: { state: ThreadTreeState; turn: ThreadTurn }
+  remembered?: RememberedState
 }
 export const threadRowKey = (thread: SidebarThread) => thread.additional?.key ?? thread.paneKey
 

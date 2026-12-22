@@ -21,9 +21,13 @@ import {
   ThreadStateIcon,
   ThreadTreeCountChips,
   ThreadTreeLines,
+  UnreadCount,
+  UnreadDot,
   threadIndentPx,
   threadTreeStateLabel
 } from './ThreadTreeMarks'
+import { ThreadFoundLine, ThreadFoundText } from './ThreadFoundText'
+import type { ThreadFound } from './use-thread-search'
 import { useBotHostLabel } from '../../bots/use-bot-host-label'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 
@@ -64,9 +68,12 @@ export const ThreadCard = memo(function ThreadCard({
   action,
   home = false,
   open,
-  toggle
+  toggle,
+  found
 }: {
   row: ThreadTreeRow<AgentPaneThread>
+  /** What a search found in this row. */
+  found?: ThreadFound
   /** Whose chat it is; its picture leads the row. */
   bot?: Bot
   selected: boolean
@@ -107,6 +114,9 @@ export const ThreadCard = memo(function ThreadCard({
       : t('threads.delegatedConversation', 'Delegated agent conversation'))
   const needsYouBelow = display.status && !collapsed && row.needsYouBelow
   const showCounts = display.status && collapsed
+  const unreadBelow = t('threads.unreadBelow', 'Unread in this branch: {{count}}', {
+    count: row.unreadHidden
+  })
   const showState =
     display.status && !collapsed && !(state === 'neutral' && isPendingThread(thread) && !additional)
   return (
@@ -114,6 +124,7 @@ export const ThreadCard = memo(function ThreadCard({
       <div
         data-thread-state={state}
         data-thread-depth={depth}
+        data-thread-unread={row.unread || undefined}
         className={cn(
           'group/thread worktree-agent-row-hover relative rounded-md text-[13px]',
           selected && 'bg-worktree-sidebar-accent'
@@ -132,7 +143,9 @@ export const ThreadCard = memo(function ThreadCard({
                 kind,
                 agent,
                 location,
+                row.unread && t('threads.unread', 'Unread'),
                 status,
+                row.unreadHidden > 0 && unreadBelow,
                 row.needsYouBelow &&
                   t('threads.needsYouBelow', 'A delegated conversation needs you')
               ]
@@ -214,16 +227,17 @@ export const ThreadCard = memo(function ThreadCard({
           )}
           <div className="min-w-0 flex-1">
             <span className="flex h-5 items-center gap-1.5">
+              {row.unread && <UnreadDot />}
               <span
                 aria-hidden
                 className={cn(
-                  'min-w-0 flex-1 truncate',
-                  'text-foreground',
-                  thread.unread ? 'font-semibold' : 'font-medium'
+                  'min-w-0 flex-1 truncate text-foreground',
+                  row.unread ? 'font-semibold' : 'font-medium'
                 )}
               >
-                {taskTitle}
+                <ThreadFoundText text={taskTitle} phrase={found?.phrase} />
               </span>
+              {row.unreadHidden > 0 && <UnreadCount count={row.unreadHidden} label={unreadBelow} />}
               {action}
               {needsYouBelow ? (
                 <NeedsYouBelowIcon />
@@ -253,6 +267,7 @@ export const ThreadCard = memo(function ThreadCard({
                 )}
               </span>
             )}
+            {found && <ThreadFoundLine found={found} />}
           </div>
         </div>
       </div>
@@ -308,10 +323,15 @@ function ThreadTime({
 export function DoneHeader({
   expanded,
   count,
+  unread,
+  fixed = false,
   onToggle
 }: {
   expanded: boolean
   count: number
+  unread: number
+  /** Its rows show whatever the user folded. */
+  fixed?: boolean
   onToggle: () => void
 }) {
   const t = useTranslate()
@@ -319,14 +339,20 @@ export function DoneHeader({
     <button
       type="button"
       data-thread-target=""
-      disabled={count === 0}
+      disabled={count === 0 || fixed}
       aria-expanded={expanded}
       onClick={onToggle}
       className="enabled:hover:bg-worktree-sidebar-accent flex h-7 w-full items-center gap-1.5 rounded-md px-3 text-xs font-medium text-muted-foreground enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
     >
       {t('threads.done', 'Done')}
       <span className="text-2xs font-normal tabular-nums">{count}</span>
-      {count > 0 && (
+      {unread > 0 && !expanded && (
+        <UnreadCount
+          count={unread}
+          label={t('threads.unreadBelow', 'Unread in this branch: {{count}}', { count: unread })}
+        />
+      )}
+      {count > 0 && !fixed && (
         <ChevronRight className={cn('ml-auto size-3.5 shrink-0', expanded && 'rotate-90')} />
       )}
     </button>

@@ -55,7 +55,7 @@ export function handedAgentRows(agents: readonly BotHandedAgentObservation[]): B
 }
 
 /** Orca writes these prompts itself (mail, restart notes), so they never name the agent's work. */
-function isOrcaWrittenPrompt(prompt: string): boolean {
+export function isOrcaWrittenPrompt(prompt: string): boolean {
   return (
     prompt.startsWith('──── From: ') ||
     prompt.startsWith(AGENT_SESSION_RESTART_CONTINUATION_MESSAGE) ||

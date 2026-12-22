@@ -15,6 +15,11 @@ import {
 import { makeTestBot } from '../../../../../../shared/bots/bot.test-fixture'
 import type { AgentSessionStatusEvent } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/chat-pane-address'
+import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { closeThreadTab } from '@/components/sidebar/threads/close-thread-tab'
+import type { SidebarThread } from '@/components/sidebar/threads/thread-record'
+import { registerThreadChats } from './listed-thread-chats'
 import { createWorkspaceTabCloseCommands } from './workspace-tab-close-commands'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
@@ -252,5 +257,53 @@ describe('closing a busy agent chat tab', () => {
     expect(
       (useAppStore.getState().unifiedTabsByWorktree[NORMAL_WORKTREE] ?? []).map((t) => t.id)
     ).toEqual([normalChatTab.id])
+  })
+
+  const threadOf = (tab: Tab, additional?: SidebarThread['additional']) =>
+    ({
+      paneKey: chatPaneKey(tab.entityId),
+      tab: { id: tab.entityId },
+      worktree: { id: tab.worktreeId, hostId: 'local' },
+      repo: null,
+      additional
+    }) as unknown as SidebarThread
+  const botRow = { host: 'local', open: true } as SidebarThread['additional']
+
+  it('asks before marking a running listed thread done, and moves it only once confirmed', async () => {
+    const unregister = registerThreadChats({
+      profile: null,
+      records: new Map([
+        [
+          chatPaneKey(normalChatTab.entityId),
+          { chat: normalChatTab.entityId, workspace: NORMAL_WORKTREE, host: 'local' }
+        ]
+      ])
+    } as unknown as Parameters<typeof registerThreadChats>[0])
+    useAppStore.setState({
+      activeOrcaProfileId: null,
+      settings: { ...getDefaultSettings('/home'), experimentalThreadsView: true }
+    })
+    const closed = vi.fn()
+    closeThreadTab(threadOf(normalChatTab), closed)
+    await main!.settle()
+    const confirm = useRunningTerminalCloseConfirmStore.getState().runningTerminalCloseConfirm
+    expect(confirm?.copyKind).toBe('chat-agent')
+    expect(closed).not.toHaveBeenCalled()
+    confirm?.onConfirm()
+    await main!.settle()
+    expect(useAppStore.getState().unifiedTabsByWorktree[NORMAL_WORKTREE] ?? []).toEqual([])
+    expect(closed).toHaveBeenCalledOnce()
+    unregister?.()
+  })
+
+  it('marks a bot row done by closing only its own tab, and Home without closing it', async () => {
+    const closed = vi.fn()
+    closeThreadTab(threadOf(home, botRow), closed)
+    expect(closed).toHaveBeenCalledTimes(1)
+    expect(openTabIds()).toEqual([home.id, botSideTab.id])
+    closeThreadTab(threadOf(botSideTab, botRow), closed)
+    await main!.settle()
+    expect(closed).toHaveBeenCalledTimes(2)
+    expect(openTabIds()).toEqual([home.id])
   })
 })

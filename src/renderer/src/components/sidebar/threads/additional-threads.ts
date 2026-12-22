@@ -25,6 +25,7 @@ import type { SidebarThread } from './thread-record'
 import {
   tablessThread,
   withRememberedState,
+  withUnseenEnd,
   type AdditionalRow,
   type RememberedThread
 } from './remembered-thread'
@@ -103,9 +104,12 @@ export function additionalThreads(
     }
     const owner = options.ownerOf(worktree)
     const isHomeChat = Boolean(owner?.home && session && owner.bot.chatSessionId === session)
+    const saved = remembered?.get(key)
+    // Without its tab a chat is named by its raw prompt, which for a handoff is the mail's header.
+    const title = isHomeChat ? options.labels.home : open ? undefined : saved?.title
     const row = {
       ...thread,
-      ...(isHomeChat && { paneTitle: options.labels.home }),
+      ...(title && { paneTitle: title }),
       untitledChat: false,
       additional: {
         key,
@@ -114,10 +118,11 @@ export function additionalThreads(
         owner: owner?.bot.name,
         ownsWorkspace: owner?.home ?? false,
         open: Boolean(open),
+        ...(isHomeChat && { home: true }),
         paneKeys: [paneKey]
       }
     }
-    rows.set(key, withRememberedState(row, remembered?.get(key)))
+    rows.set(key, withRememberedState(row, saved))
   }
   if (options.bots) {
     for (const room of groupRooms(allThreads, store, options)) {
@@ -132,7 +137,11 @@ export function additionalThreads(
     }
     const worktree = isListed(store, saved.workspace, host)
     if (worktree) {
-      rows.set(key, tablessThread(saved, worktree, store.repos))
+      const entry = chatPaneKeySessionId(saved.paneKey)
+        ? store.agentStatusByPaneKey.get(saved.paneKey)
+        : undefined
+      const { repos } = store
+      rows.set(key, tablessThread(withUnseenEnd(saved, entry, worktree, repos), worktree, repos))
     }
   }
   return [...rows.values()]
@@ -230,7 +239,7 @@ function groupRooms(
           ? Math.max(...members.map((member) => member.latestTimestamp))
           : createdAt,
         latestEvent: lead?.latestEvent ?? null,
-        events: lead?.events ?? [],
+        events: members.flatMap((member) => member.events),
         unread: members.some((member) => member.unread),
         additional: {
           key,

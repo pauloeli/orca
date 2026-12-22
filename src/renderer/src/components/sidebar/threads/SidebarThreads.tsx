@@ -1,11 +1,10 @@
-import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { THREAD_HOME_GROUP_PREFIX } from '../../../../../shared/folder-workspaces/thread-home'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react'
 import { toast } from 'sonner'
-import { ThreadDoneButton, ThreadCard } from './ThreadCard'
+import { ThreadRow } from './ThreadRow'
+import { ThreadSearchField } from './ThreadSearchField'
 import { ThreadDisplayMenu, useThreadDisplay } from './ThreadDisplayMenu'
 import { NewThreadButton, ThreadDestinationPicker } from './ThreadDestinationPicker'
 import type { ThreadDestination } from './start-thread'
@@ -18,7 +17,6 @@ import {
 import { appStoreActions } from '@/store/actions'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useDeleteThread } from './use-delete-thread'
-import { ThreadMenu } from './ThreadMenu'
 import { ThreadList } from './ThreadList'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { useAppStoreEntry, useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -31,9 +29,8 @@ import {
 } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { useAllAgentPaneThreads } from '../../activity/threads/use-agent-pane-threads'
 import { useThreadHistory } from './thread-history'
-import type { SidebarThread as AgentPaneThread } from './thread-record'
+import { threadRowKey, type SidebarThread as AgentPaneThread } from './thread-record'
 import { additionalThreads, isFrontThread } from './additional-threads'
-import { isAdditionalRow } from './remembered-thread'
 import { ThreadTreeFilterBar } from './ThreadTreeFilterBar'
 import { useThreadTree, useThreadTreeMemory } from './use-thread-tree'
 import { useRoomTabs } from './use-room-tabs'
@@ -126,8 +123,29 @@ export default function SidebarThreads({
       }),
     [managed, allThreads, storeData, treeOptions, names, groups, roomTabs, memory.rows]
   )
+  const launchKey = terminalId && `launch-${terminalId}`
+  const selectedAdditional = additional.find((thread) => isFrontThread(thread, front, leaf))
+  const selectedKey =
+    selectedAdditional?.additional?.key ??
+    (front?.contentType === 'agent-session'
+      ? chatPaneKey(front.entityId)
+      : launchKey && history.records.get(launchKey)
+        ? launchKey
+        : terminalId && leaf && isTerminalLeafId(leaf)
+          ? makePaneKey(terminalId, leaf)
+          : undefined)
   // Joined after history so these rows are never saved, completed or reopened from it.
-  const tree = useThreadTree(history, additional, memory, storeData, treeOptions, isBotWorkspace)
+  const tree = useThreadTree(
+    history,
+    additional,
+    memory,
+    storeData,
+    treeOptions,
+    isBotWorkspace,
+    selectedKey
+  )
+  const { keepRow } = tree
+  const searching = tree.search.found !== null
   const reopen = useRef<AbortController | null>(null)
   const confirm = useConfirmationDialog()
   const { deleting, deleteThread } = useDeleteThread(history, reopen)
@@ -143,17 +161,6 @@ export default function SidebarThreads({
       target?.focus()
     }
   }, [tree.open, tree.done])
-  const launchKey = terminalId && `launch-${terminalId}`
-  const selectedAdditional = additional.find((thread) => isFrontThread(thread, front, leaf))
-  const selectedKey =
-    selectedAdditional?.additional?.key ??
-    (front?.contentType === 'agent-session'
-      ? chatPaneKey(front.entityId)
-      : launchKey && history.records.get(launchKey)
-        ? launchKey
-        : terminalId && leaf && isTerminalLeafId(leaf)
-          ? makePaneKey(terminalId, leaf)
-          : undefined)
   const { selectThread, markThreadRead } = useActivityThreadActionBindings({
     visibleThreads: noBulkThreads,
     markAllReadThreads: noBulkThreads,
@@ -224,6 +231,7 @@ export default function SidebarThreads({
     () => (thread: AgentPaneThread) => {
       cancelLaunch()
       onOpen()
+      keepRow(threadRowKey(thread))
       reopen.current?.abort()
       if (thread.additional) {
         const controller = new AbortController()
@@ -288,7 +296,7 @@ export default function SidebarThreads({
         markThreadRead(thread)
       }
     },
-    [onOpen, selectThread, markThreadRead, t, cancelLaunch, confirm]
+    [onOpen, selectThread, markThreadRead, t, cancelLaunch, confirm, keepRow]
   )
   if (!visible) {
     return null
@@ -320,86 +328,50 @@ export default function SidebarThreads({
           </>
         }
       />
-      {!folded && <ThreadTreeFilterBar filter={tree.filter} onChange={tree.setFilter} />}
+      {!folded && (
+        <ThreadTreeFilterBar filter={tree.filter} unread={tree.unread} onChange={tree.setFilter} />
+      )}
+      {!folded && (
+        <ThreadSearchField
+          query={tree.search.query}
+          onChange={tree.search.setQuery}
+          results={searching ? tree.matches : null}
+          pending={tree.search.pending}
+          unreadable={tree.search.unreadable}
+        />
+      )}
       {!folded && history.ready && memory.loaded && (
         <ThreadList
           listRef={listRef}
           threads={tree.open}
           doneThreads={tree.done}
+          searching={searching || tree.filter === 'unread'}
+          doneCount={tree.matchesDone}
+          doneUnread={tree.unreadDone}
           emptyLabel={
-            tree.filter === 'all'
-              ? undefined
-              : t('threads.filterEmpty', 'No threads match this filter.')
+            searching
+              ? tree.search.pending
+                ? t('threads.searching', 'Searching…')
+                : t('threads.searchEmpty', 'No threads match this search.')
+              : tree.filter === 'all'
+                ? undefined
+                : t('threads.filterEmpty', 'No threads match this filter.')
           }
           selectedKey={selectedKey}
-          renderRow={(row, listedDone) => {
-            const { item: thread, key } = row
-            const record = thread.additional ? undefined : history.records.get(thread.paneKey)
-            const groupId = projectGroupIdFromRepoId(thread.worktree.repoId)
-            const home = groupId?.startsWith(THREAD_HOME_GROUP_PREFIX)
-            const done = thread.additional ? listedDone : Boolean(record?.done || record?.archived)
-            const action = done
-              ? t('threads.reopen', 'Reopen thread')
-              : t('threads.markDone', 'Mark as done')
-            const editable = record && history.canEdit(record.key) && deleting !== record.key
-            const canToggle =
-              editable && !record.pendingClose && thread.paneKey !== `launch-${thread.tab.id}`
-            const toggleDone = async () => {
-              try {
-                await history.setDone(thread.paneKey, !done)
-              } catch {
-                toast.error(t('threads.doneError', 'Could not save the thread status.'))
-              }
-            }
-            const moveAdditional = isAdditionalRow(thread)
-              ? tree.doneToggle(thread, listedDone)
-              : null
-            const card = (
-              <ThreadCard
-                key={key}
-                row={row}
-                bot={thread.additional && ownerOf(thread.worktree)?.bot}
-                home={home}
-                selected={selectedKey === key}
-                open={open}
-                toggle={tree.toggle}
-                action={
-                  moveAdditional ? (
-                    <ThreadDoneButton
-                      done={done}
-                      label={[action, thread.paneTitle].join(' ')}
-                      onClick={moveAdditional}
-                    />
-                  ) : canToggle ? (
-                    <ThreadDoneButton
-                      done={done}
-                      label={[action, thread.paneTitle].join(' ')}
-                      onClick={(event) => {
-                        if (event.detail === 0 && document.activeElement === event.currentTarget) {
-                          focusAfterMove.current = event.currentTarget
-                        }
-                        void toggleDone()
-                      }}
-                    />
-                  ) : null
-                }
-              />
-            )
-            return editable ? (
-              <ThreadMenu
-                key={record.key}
-                done={done}
-                action={action}
-                onToggle={canToggle ? toggleDone : undefined}
-                disabled={!!deleting}
-                onDelete={() => void deleteThread(thread)}
-              >
-                {card}
-              </ThreadMenu>
-            ) : (
-              card
-            )
-          }}
+          renderRow={(row, listedDone) => (
+            <ThreadRow
+              row={row}
+              listedDone={listedDone}
+              bot={row.item.additional && ownerOf(row.item.worktree)?.bot}
+              selected={selectedKey === row.key}
+              history={history}
+              tree={tree}
+              open={open}
+              deleting={deleting}
+              onDelete={deleteThread}
+              focusAfterMove={focusAfterMove}
+            />
+          )}
         />
       )}
     </SidebarSectionSplit>

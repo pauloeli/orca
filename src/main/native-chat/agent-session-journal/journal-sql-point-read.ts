@@ -58,6 +58,25 @@ export async function readJournalSqlFindTexts(
   return readJournalSqlProjection(db, sessionId, (scope) => readJournalFindTexts(scope, operation))
 }
 
+/** Any point read, whether or not it needs the markdown projection. */
+export async function answerJournalSqlPoint(
+  db: Database.Database,
+  { sessionId, operation }: JournalSqlPointRead
+): Promise<JournalSqlPointReadResult> {
+  switch (operation.kind) {
+    case 'find-texts':
+      return readJournalSqlFindTexts(db, sessionId, operation)
+    case 'search-text':
+      return (await import('./journal-domain-search-text')).searchJournalText(
+        db,
+        sessionId,
+        operation
+      )
+    default:
+      return readJournalSqlPoint(db, { sessionId, operation })
+  }
+}
+
 /** Point procedures decode only the named entity and its captured incarnations. */
 export function readJournalSqlPoint(
   db: Database.Database,
@@ -75,6 +94,8 @@ function read(
       return readJournalFindRows(scope, operation)
     case 'find-texts':
       throw new Error('find-texts must be dispatched via readJournalSqlFindTexts')
+    case 'search-text':
+      throw new Error('search-text must be dispatched via answerJournalSqlPoint')
     case 'mail-observation':
       return {
         kind: operation.kind,

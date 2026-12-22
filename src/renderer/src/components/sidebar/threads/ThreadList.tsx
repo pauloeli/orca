@@ -24,7 +24,10 @@ export function ThreadList({
   selectedKey,
   renderRow,
   listRef,
-  emptyLabel
+  emptyLabel,
+  searching = false,
+  doneCount = doneThreads.length,
+  doneUnread = 0
 }: {
   threads: readonly Row[]
   doneThreads: readonly Row[]
@@ -33,30 +36,38 @@ export function ThreadList({
   listRef?: Ref<HTMLDivElement>
   /** Shown instead of rows, when a filter leaves none. */
   emptyLabel?: string
+  /** Done stays open while its rows are search results, or what a filter was asked for. */
+  searching?: boolean
+  /** Its chats, including those a folded branch hides. */
+  doneCount?: number
+  doneUnread?: number
 }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const ref = useComposedRefs(setScroller, listRef)
   const active = useRef<HTMLDivElement>(null)
-  const [expanded, setExpanded] = useState(false)
+  const [userExpanded, setExpanded] = useState(false)
+  const expanded = searching || userExpanded
   const savedTop = useRef<number | null>(null)
-  const count = doneThreads.length
-  const hasDone = count > 0
+  const hasDone = doneThreads.length > 0
   const openRows = useStableRows(threads)
   const doneRows = useStableRows(expanded ? doneThreads : empty)
-  if (!hasDone && expanded) {
+  if (!hasDone && userExpanded && !searching) {
     setExpanded(false)
   }
   useLayoutEffect(() => {
     if (!scroller || !active.current) {
       return
     }
-    if (expanded && hasDone) {
+    if (searching) {
+      return
+    }
+    if (userExpanded && hasDone) {
       scroller.scrollTo({ top: active.current.offsetHeight })
     } else if (savedTop.current !== null) {
       scroller.scrollTo({ top: savedTop.current })
       savedTop.current = null
     }
-  }, [expanded, hasDone, scroller])
+  }, [userExpanded, hasDone, scroller, searching])
 
   const list = ({ keys, current }: ReturnType<typeof useStableRows>, done = false) => (
     <VirtualizedList
@@ -75,9 +86,13 @@ export function ThreadList({
     />
   )
   return (
-    <div ref={ref} className="worktree-sidebar-scrollbar min-h-0 scroll-py-9 overflow-y-auto pl-1">
+    <div
+      ref={ref}
+      data-thread-sidebar-list=""
+      className="worktree-sidebar-scrollbar min-h-0 scroll-py-9 overflow-y-auto pl-1"
+    >
       <div ref={active}>
-        {threads.length === 0 && emptyLabel ? (
+        {threads.length === 0 && emptyLabel && !(searching && hasDone) ? (
           <p className="px-3 py-2 text-xs text-muted-foreground">{emptyLabel}</p>
         ) : (
           list(openRows)
@@ -92,13 +107,15 @@ export function ThreadList({
         )}
       >
         <DoneHeader
-          count={count}
+          count={doneCount}
+          unread={doneUnread}
           expanded={expanded && hasDone}
+          fixed={searching}
           onToggle={() => {
-            if (!expanded) {
+            if (!userExpanded) {
               savedTop.current = scroller?.scrollTop ?? 0
             }
-            setExpanded(!expanded)
+            setExpanded(!userExpanded)
           }}
         />
       </div>

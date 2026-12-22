@@ -118,7 +118,7 @@ function treeFixture(folded?: string) {
             </>
           }
         />
-        <ThreadTreeFilterBar filter="all" onChange={() => {}} />
+        <ThreadTreeFilterBar unread={2} filter="all" onChange={() => {}} />
         <ThreadList
           threads={samples(
             [
@@ -291,7 +291,13 @@ export const threadMenu = defineFixture({
   },
   render: () => (
     <div className="h-48 bg-worktree-sidebar p-2">
-      <ThreadMenu done={false} action="Mark as done" onToggle={() => {}} onDelete={() => {}}>
+      <ThreadMenu
+        unread={false}
+        done={false}
+        action="Mark as done"
+        onToggle={() => {}}
+        onDelete={() => {}}
+      >
         {samples([first]).map((row) => sampleRow(row))}
       </ThreadMenu>
     </div>

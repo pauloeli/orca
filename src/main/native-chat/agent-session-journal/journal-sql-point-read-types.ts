@@ -48,6 +48,7 @@ import type {
   JournalFindTextsRead,
   JournalFindTextsResult
 } from './journal-find-reads'
+import type { JournalSearchTextRead, JournalSearchTextResult } from './journal-domain-search-text'
 import type {
   JournalAcpHistory,
   JournalAcpHistoryItems,
@@ -62,6 +63,7 @@ export type JournalSqlPointRead = {
   operation:
     | JournalFindRowsRead
     | JournalFindTextsRead
+    | JournalSearchTextRead
     | { kind: 'mail-observation'; attempt: JournalMailAttempt }
     | {
         kind: 'fork-boundary'
@@ -124,6 +126,7 @@ export type JournalSqlPointRead = {
 export type JournalSqlPointReadResult =
   | JournalFindRowsResult
   | JournalFindTextsResult
+  | JournalSearchTextResult
   | { kind: 'mail-observation'; observation: JournalMailObservation }
   | { kind: 'rewind-cut'; cut: JournalRewindCut | null }
   | { kind: 'fork-boundary'; boundary: JournalForkBoundary }

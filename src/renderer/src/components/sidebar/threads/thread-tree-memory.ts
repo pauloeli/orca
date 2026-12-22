@@ -15,14 +15,17 @@ const DAY_MS = 24 * 60 * 60_000
 
 type Entry = { key: string } & (
   | { kind: 'row'; row: RememberedThread }
-  /** `key` is the tab's content: a chat, a group room or a terminal tab. */
+  /** `key` is the tab's content (a chat, a group room or a terminal tab), or one terminal pane. */
   | { kind: 'close'; at: number }
+  /** When this profile first listed unread threads. */
+  | { kind: 'unread-since'; at: number }
 )
 
 export type ThreadTreeMemory = {
   loaded: boolean
   rows: ReadonlyMap<string, RememberedThread>
   closes: ReadonlyMap<string, number>
+  unreadSince: number
 }
 
 let connect: (() => Promise<IDBDatabase>) | undefined
@@ -59,7 +62,12 @@ async function writeEntries(profile: string, put: Entry[], removed: Pick<Entry, 
 export type ThreadTreeMemoryStore = ReturnType<typeof createThreadTreeMemory>
 
 export function createThreadTreeMemory(profile: string) {
-  let state: ThreadTreeMemory = { loaded: false, rows: new Map(), closes: new Map() }
+  let state: ThreadTreeMemory = {
+    loaded: false,
+    rows: new Map(),
+    closes: new Map(),
+    unreadSince: 0
+  }
   const listeners = new Set<() => void>()
   let tail = Promise.resolve()
   let started: Promise<void> | undefined
@@ -77,7 +85,9 @@ export function createThreadTreeMemory(profile: string) {
     return tail
   }
   async function read() {
+    let readable = true
     const entries = await readEntries(profile).catch((error): Entry[] => {
+      readable = false
       console.warn('Could not load the thread tree', error)
       return []
     })
@@ -86,17 +96,20 @@ export function createThreadTreeMemory(profile: string) {
     const closes = entries.flatMap((entry) =>
       entry.kind === 'close' ? [[entry.key, entry.at] as const] : []
     )
+    const since = entries.find((entry) => entry.kind === 'unread-since')?.at
+    const unreadSince = since ?? Date.now()
     // Anything noted while loading is newer than what was saved.
     publish({
       loaded: true,
       rows: new Map([...kept.map((row) => [row.key, row] as const), ...state.rows]),
-      closes: new Map([...closes, ...state.closes])
+      closes: new Map([...closes, ...state.closes]),
+      unreadSince
     })
     const rows = new Set(kept)
-    const contents = new Set(kept.map(threadContent))
+    const contents = new Set(kept.flatMap((row) => [threadContent(row), row.paneKey]))
     const stale = Date.now() - DAY_MS
     void save(
-      [],
+      since === undefined && readable ? [{ kind: 'unread-since', key: '', at: unreadSince }] : [],
       [
         ...saved.filter((row) => !rows.has(row)).map(({ key }) => ({ kind: 'row' as const, key })),
         // Most closed tabs are no row of the tree.

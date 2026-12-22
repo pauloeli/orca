@@ -76,6 +76,23 @@ export function ThreadStateIcon({ state, className }: { state: MarkedState; clas
   return <Icon aria-hidden className={cn('size-3.5 shrink-0', TEXT[state], className)} />
 }
 
+/** An answer the user has not seen. */
+export function UnreadDot() {
+  return <span aria-hidden className="size-2 shrink-0 rounded-full bg-unread" />
+}
+
+export function UnreadCount({ count, label }: { count: number; label?: string }) {
+  return (
+    <span
+      title={label}
+      data-thread-unread-count={count}
+      className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-unread px-1 text-2xs font-semibold text-white tabular-nums dark:text-background"
+    >
+      {count > 99 ? '99+' : count}
+    </span>
+  )
+}
+
 /** A chat below this one waits on the user. */
 export function NeedsYouBelowIcon() {
   return <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-agent-question" />

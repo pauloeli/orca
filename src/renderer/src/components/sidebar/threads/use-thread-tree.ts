@@ -1,36 +1,24 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  chatPaneKey,
-  chatPaneKeySessionId
-} from '../../../../../shared/agent-session/view/chat-pane-address'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
-import {
-  getWorktreeExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../../shared/execution-host/execution-host'
-import type { DelegatingChat } from '../../../../../shared/threads/chat-delegation'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
-import { additionalThreadKey, type AdditionalThreadOptions } from './additional-threads'
-import {
-  rememberThread,
-  tablessThread,
-  threadContent,
-  type AdditionalRow
-} from './remembered-thread'
+import type { AdditionalThreadOptions } from './additional-threads'
+import { isAdditionalRow, rememberThread, type AdditionalRow } from './remembered-thread'
+import { contextRows, delegationIds } from './thread-delegation-rows'
+import { isMarkedDone, outdatedDoneMarks, setThreadDone } from './thread-done-marks'
 import type { useThreadHistory } from './thread-history'
 import { threadRowKey, type SidebarThread } from './thread-record'
 import { buildThreadTree, type ThreadTreeFilter, type ThreadTreeInput } from './thread-tree'
 import { threadTreeMemory } from './thread-tree-memory'
 import { threadOwnState, threadTurn } from './thread-tree-state'
 import { useThreadDelegations } from './use-thread-delegations'
+import { isThreadUnread, setThreadRead } from './thread-unread'
+import { useKeptUnreadRow, useThreadReads } from './use-thread-reads'
+import { useHeldThreadOrder } from './use-held-thread-order'
+import { useThreadSearch } from './use-thread-search'
 
 type Store = ActivityThreadSnapshot['storeData']
-
-/** A closed tab lingers until the main process drops it, so only a tab open after this counts as reopened. */
-const CLOSE_SETTLES_MS = 5000
 
 export function useThreadTreeMemory() {
   const profile = useAppStoreKey('activeOrcaProfileId')
@@ -39,145 +27,51 @@ export function useThreadTreeMemory() {
   return { memory, ...useSyncExternalStore(memory.subscribe, memory.getSnapshot) }
 }
 
-const contentOf = (row: AdditionalRow) => threadContent({ ...row, tabId: row.tab.id })
-
-function delegationIds(thread: SidebarThread): string[] {
-  const { additional, saved } = thread
-  const host =
-    additional?.host ??
-    saved?.host ??
-    getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined)
-  if (host !== LOCAL_EXECUTION_HOST_ID) {
-    return []
-  }
-  const panes = additional?.paneKeys ?? [saved?.pane ?? thread.paneKey]
-  return panes.map((pane) => chatPaneKeySessionId(pane) ?? pane)
-}
-
-/** Closed by the user, with no turn running or started since. */
-function isUserClosed(row: AdditionalRow, closes: ReadonlyMap<string, number>) {
-  const closedAt = closes.get(contentOf(row))
-  const state = threadOwnState(row)
-  return (
-    closedAt !== undefined &&
-    !row.additional.open &&
-    state !== 'running' &&
-    state !== 'attention' &&
-    (threadTurn(row).startedAt ?? 0) <= closedAt
-  )
-}
-
-/** Bot and delegated chats that handed work to a listed one but were never listed here themselves. */
-function contextRows(
-  chats: Record<string, DelegatingChat>,
-  listed: ReadonlySet<string>,
-  store: Store,
-  options: Pick<AdditionalThreadOptions, 'bots' | 'delegated' | 'ownerOf' | 'labels'>,
-  isBotWorkspace: (worktree: Worktree) => boolean
-): AdditionalRow[] {
-  return Object.entries(chats).flatMap(([session, chat]) => {
-    const host = LOCAL_EXECUTION_HOST_ID
-    const worktree = store.getKnownWorktreeById(chat.workspaceId, host)
-    if (
-      listed.has(session) ||
-      isBotGroupMemberSession(session) ||
-      !worktree ||
-      worktree.isArchived
-    ) {
-      return []
-    }
-    const origin = worktree.orchestrationProvenance
-      ? 'delegated'
-      : worktree.botOwner || isBotWorkspace(worktree)
-        ? 'bot'
-        : null
-    // The user's own chats come from history; one missing there was deleted.
-    if (!origin || !(origin === 'bot' ? options.bots : options.delegated)) {
-      return []
-    }
-    const owner = options.ownerOf(worktree)
-    const paneKey = chatPaneKey(session)
-    const home = Boolean(owner?.home && owner.bot.chatSessionId === session)
-    return [
-      tablessThread(
-        {
-          paneKey,
-          tabId: paneKey,
-          agent: chat.agent,
-          title: home ? options.labels.home : (chat.title ?? options.labels.newThread),
-          at: chat.lastActivityAt,
-          state: 'neutral',
-          turn: {},
-          additional: {
-            key: additionalThreadKey(host, worktree.id, paneKey),
-            origin,
-            host,
-            owner: owner?.bot.name,
-            ownsWorkspace: owner?.home ?? false,
-            open: false,
-            paneKeys: [paneKey]
-          }
-        },
-        worktree,
-        store.repos
-      )
-    ]
-  })
-}
-
 export function useThreadTree(
   history: ReturnType<typeof useThreadHistory>,
   additional: readonly AdditionalRow[],
-  { memory, loaded, rows: remembered, closes }: ReturnType<typeof useThreadTreeMemory>,
+  { memory, loaded, rows: remembered, closes, unreadSince }: ReturnType<typeof useThreadTreeMemory>,
   store: Store,
   options: Pick<AdditionalThreadOptions, 'bots' | 'delegated' | 'ownerOf' | 'labels'>,
-  isBotWorkspace: (worktree: Worktree) => boolean
+  isBotWorkspace: (worktree: Worktree) => boolean,
+  selectedKey: string | undefined
 ) {
   const [filter, setFilterState] = useState<ThreadTreeFilter>('all')
   // A filter opens every branch that leads to a match; folding one then lasts as long as the filter.
   const [foldedInFilter, setFoldedInFilter] = useState<ReadonlySet<string>>(() => new Set())
+  const reads = useThreadReads(unreadSince)
   const collapsedGroups = useAppStoreKey('collapsedGroups')
-  const setFilter = useCallback((next: ThreadTreeFilter) => {
-    setFilterState(next)
-    setFoldedInFilter(new Set())
-  }, [])
 
   useEffect(() => {
     if (loaded) {
       memory.remember(
-        additional.flatMap((row) => rememberThread(row, remembered.get(row.additional.key)) ?? [])
-      )
-      memory.reopen(
-        additional.flatMap((row) => {
-          const closedAt = closes.get(contentOf(row))
-          return row.additional.open && closedAt && Date.now() - closedAt > CLOSE_SETTLES_MS
-            ? [contentOf(row)]
-            : []
-        })
+        additional.flatMap(
+          (row) =>
+            rememberThread(row, remembered.get(row.additional.key), isThreadUnread(row, reads)) ??
+            []
+        )
       )
     }
-  }, [additional, closes, loaded, memory, remembered])
+  }, [additional, loaded, memory, remembered, reads])
 
   const { threads, doneThreads, closed: past } = history
-  const listed = useMemo(() => {
-    const own = (closed: boolean) => (item: SidebarThread) => ({
+  const own = useMemo(() => {
+    const as = (closed: boolean) => (item: SidebarThread) => ({
       item,
       closed,
       ids: delegationIds(item)
     })
     return [
-      ...threads.map(own(false)),
-      ...past.threads.map(own(false)),
-      ...doneThreads.map(own(true)),
-      ...past.doneThreads.map(own(true)),
-      ...additional.map((item) => ({
-        item,
-        closed: isUserClosed(item, closes),
-        ids: delegationIds(item)
-      }))
+      ...threads.map(as(false)),
+      ...past.threads.map(as(false)),
+      ...doneThreads.map(as(true)),
+      ...past.doneThreads.map(as(true))
     ]
-  }, [threads, past.threads, doneThreads, past.doneThreads, additional, closes])
-  const ids = useMemo(() => listed.flatMap((row) => row.ids), [listed])
+  }, [threads, past.threads, doneThreads, past.doneThreads])
+  const ids = useMemo(
+    () => [...own.flatMap((row) => row.ids), ...additional.flatMap(delegationIds)],
+    [own, additional]
+  )
   const revision = useMemo(
     () =>
       additional
@@ -188,52 +82,131 @@ export function useThreadTree(
   )
   const { parents, chats } = useThreadDelegations(ids, revision)
 
+  useEffect(() => {
+    if (loaded) {
+      memory.reopen(outdatedDoneMarks(additional, closes, parents, remembered))
+    }
+  }, [additional, closes, loaded, memory, parents, remembered])
+
   const inputs = useMemo((): ThreadTreeInput<SidebarThread>[] => {
-    const context = contextRows(chats, new Set(ids), store, options, isBotWorkspace).map(
-      (item) => ({ item, closed: true, ids: delegationIds(item) })
-    )
-    return [...listed, ...context].map((row) => ({
-      ...row,
-      key: threadRowKey(row.item),
-      state: threadOwnState(row.item),
-      at: row.item.latestTimestamp
-    }))
-  }, [chats, ids, store, options, isBotWorkspace, listed])
+    const managed = (item: AdditionalRow) => ({
+      item,
+      closed: isMarkedDone(item, closes, parents),
+      ids: delegationIds(item)
+    })
+    const context = contextRows(chats, new Set(ids), store, options, isBotWorkspace)
+    return [
+      ...own,
+      ...additional.map(managed),
+      ...context.map((item) => ({ ...managed(item), onlyParent: true }))
+    ].map((row) => {
+      const unread = isThreadUnread(row.item, reads)
+      return {
+        ...row,
+        item: row.item.unread === unread ? row.item : { ...row.item, unread },
+        key: threadRowKey(row.item),
+        state: threadOwnState(row.item),
+        unread,
+        at: row.item.latestTimestamp
+      }
+    })
+  }, [chats, ids, store, options, isBotWorkspace, own, additional, closes, parents, reads])
+  const { kept, keepRow, dropRow } = useKeptUnreadRow(filter === 'unread', inputs, selectedKey)
+  const setFilter = useCallback(
+    (next: ThreadTreeFilter) => {
+      setFilterState(next)
+      dropRow()
+      setFoldedInFilter(new Set())
+    },
+    [dropRow]
+  )
+  const { found, setQuery: searchFor, ...search } = useThreadSearch(inputs, history.records.get)
+  const searching = found !== null
+  // A search opens every branch that leads to a result; clearing it brings the folds back.
+  const [foldedInSearch, setFoldedInSearch] = useState<ReadonlySet<string>>(() => new Set())
+  const setQuery = useCallback(
+    (query: string) => {
+      searchFor(query)
+      setFoldedInSearch(new Set())
+    },
+    [searchFor]
+  )
+  const order = useHeldThreadOrder(
+    selectedKey === undefined ? null : JSON.stringify([selectedKey, filter, search.query])
+  )
+  const { held } = order
   const tree = useMemo(
     () =>
       buildThreadTree(inputs, parents, {
         filter,
         isCollapsed: (key) =>
-          filter === 'all' ? collapsedGroups.has(foldKey(key)) : foldedInFilter.has(key)
+          searching
+            ? foldedInSearch.has(key)
+            : filter === 'all'
+              ? collapsedGroups.has(foldKey(key))
+              : foldedInFilter.has(key),
+        kept,
+        held,
+        ...(found && { isFound: (key: string) => found.has(key) })
       }),
-    [inputs, parents, filter, collapsedGroups, foldedInFilter]
+    [
+      inputs,
+      parents,
+      filter,
+      collapsedGroups,
+      foldedInFilter,
+      found,
+      searching,
+      foldedInSearch,
+      kept,
+      held
+    ]
   )
+  order.keep(tree.order)
+  useEffect(() => {
+    if (loaded) {
+      // Once listed as a parent it is a row like the others, so only the user moves it to Done.
+      memory.remember(
+        tree.open.flatMap(({ key, item }) =>
+          isAdditionalRow(item) && !remembered.has(key)
+            ? (rememberThread(item, undefined, false) ?? [])
+            : []
+        )
+      )
+    }
+  }, [loaded, memory, remembered, tree.open])
   const toggle = useCallback(
     (key: string) => {
+      const flip = (folded: ReadonlySet<string>) => folded.symmetricDifference(new Set([key]))
+      if (searching) {
+        setFoldedInSearch(flip)
+        return
+      }
       if (filter === 'all') {
         appStoreActions.toggleCollapsedGroup(foldKey(key))
         return
       }
-      setFoldedInFilter((folded) => folded.symmetricDifference(new Set([key])))
+      setFoldedInFilter(flip)
     },
-    [filter]
+    [filter, searching]
   )
-  /** Moves a bot or delegated chat with no tab to Done, or back; null where neither applies. */
-  const doneToggle = (row: AdditionalRow, done: boolean): (() => void) | null => {
-    const content = contentOf(row)
-    if (done) {
-      return closes.has(content) ? () => memory.reopen([content]) : null
-    }
-    const state = threadOwnState(row)
-    const moves =
-      !row.additional.open &&
-      state !== 'running' &&
-      state !== 'attention' &&
-      remembered.has(row.additional.key) &&
-      !isUserClosed(row, closes)
-    return moves ? () => memory.close(content) : null
+  return {
+    ...tree,
+    filter,
+    setFilter,
+    toggle,
+    search: { ...search, found, setQuery },
+    keepRow,
+    setRead: (row: SidebarThread, read: boolean) => {
+      setThreadRead(row, read)
+      const saved = row.additional && remembered.get(row.additional.key)
+      if (saved) {
+        memory.remember([{ ...saved, unread: !read }])
+      }
+    },
+    /** Notes that the user is done with a bot or delegated chat, or wants it back. */
+    markDone: (row: AdditionalRow, done: boolean) => setThreadDone(memory, row, done, additional)
   }
-  return { ...tree, filter, setFilter, toggle, doneToggle }
 }
 
 const foldKey = (key: string) => `thread:${key}`

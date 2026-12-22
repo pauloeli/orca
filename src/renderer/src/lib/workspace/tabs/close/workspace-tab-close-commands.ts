@@ -51,7 +51,12 @@ export function createWorkspaceTabCloseCommands({
   /** `whenEmptied` is captured by the caller when the close is requested, before any prompt. */
   const closeItem = (
     itemId: string,
-    opts?: { whenEmptied?: () => void; skipRunningProcessConfirm?: boolean }
+    opts?: {
+      whenEmptied?: () => void
+      skipRunningProcessConfirm?: boolean
+      /** Ask before stopping a chat in Threads too, where a plain close does not. */
+      confirmListedThread?: boolean
+    }
   ) => {
     const item = groupTabs.find((candidate) => candidate.id === itemId)
     if (!item) {
@@ -105,6 +110,7 @@ export function createWorkspaceTabCloseCommands({
               const chat = live ?? item
               const current = useAppStore.getState()
               if (
+                !opts?.confirmListedThread &&
                 current.settings?.experimentalThreadsView &&
                 isListedThreadChat(
                   current.activeOrcaProfileId,

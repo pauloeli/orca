@@ -1,5 +1,6 @@
 import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import { activityThreadStatusId } from '../../activity/threads/activity-thread-presentation'
+import { isOrcaWrittenPrompt } from '../../../../../shared/bots/bot-activity-handed-agents'
 import type { SidebarThread } from './thread-record'
 
 /** A row's state in the tree; `waiting-agent` is only known once its delegated chats are placed. */
@@ -11,8 +12,29 @@ export type ThreadTreeState =
   | 'done'
   | 'neutral'
 
-/** When the row's turn started, and ended if it did. */
-export type ThreadTurn = { startedAt?: number; endedAt?: number }
+export type ThreadTurn = {
+  startedAt?: number
+  endedAt?: number
+  /** Nobody asked for it: Orca's own mail woke the agent, or only its background work goes on. */
+  unasked?: true
+}
+
+/** What the user last wrote, as far as Orca tells; its own mail to the agent is not it. */
+export function threadPrompt(thread: SidebarThread): string | undefined {
+  const { prompt } = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry ?? {}
+  return prompt && !isOrcaWrittenPrompt(prompt) ? prompt : undefined
+}
+
+/** A terminal agent's own name for its conversation. */
+export type ProviderSession = { id: string; cwd?: string }
+
+/** What a row says of a chat once nothing live reports it. */
+export type RememberedState = {
+  state: ThreadTreeState
+  turn: ThreadTurn
+  session?: ProviderSession
+  unread?: boolean
+}
 
 export const isPendingThread = (thread: SidebarThread) =>
   !thread.latestEvent && !thread.currentAgentState && !thread.paneEntry
@@ -53,7 +75,11 @@ export function threadTurn(thread: SidebarThread): ThreadTurn {
     return {}
   }
   const working = threadOwnState(thread) === 'running'
+  const unasked =
+    isOrcaWrittenPrompt(entry.prompt) ||
+    (working && entry.mainAgent !== undefined && entry.mainAgent.state !== 'working')
   return {
+    ...(unasked && { unasked }),
     startedAt: entry.turnStartedAt ?? (working ? entry.stateStartedAt : undefined),
     endedAt: working ? undefined : (entry.turnEndedAt ?? entry.stateStartedAt)
   }
